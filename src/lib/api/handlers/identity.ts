@@ -27,7 +27,7 @@ export const identityEndpoints = [
       checked(
         await db()
           .from("owner_sessions")
-          .update({ revoked_at: new Date().toISOString() })
+          .update({ revoked_at: new Date().toISOString(), admin_verified_at: null })
           .eq("owner_id", actor.ownerId)
           .eq("id", actor.credentialId),
       );

@@ -494,35 +494,39 @@ export async function sharedCredential(request: Request): Promise<Share> {
   }
   return share;
 }
+/** What a share link shows: the material itself, without the account's ids, addresses or archive state. */
 export async function sharedData(share: Share) {
   await audit({ kind: "share", id: share.id, ownerId: share.owner_id }, "share.read", share.id);
-  const sharedFile = <T extends { id: string }>(file: T) => ({
-    ...file,
-    download_api_url: `${config().appUrl}/api/v1/shared/files/${file.id}/content`,
-  });
-  if (share.delivery_id) {
-    const delivery = await deliveryData(share.owner_id, share.delivery_id);
-    return {
-      data: {
-        scope: "delivery",
-        expires_at: share.expires_at,
-        delivery: {
-          ...delivery,
-          api_url: `${config().appUrl}/api/v1/shared`,
-          files: delivery.files.map(sharedFile),
-        },
-      },
-    };
-  }
-  const file = checked(
+  const files = checked(
     await db()
       .from("files")
-      .select(fileSelect)
+      .select("id,name,size,content_type")
       .eq("owner_id", share.owner_id)
-      .eq("id", share.file_id!)
+      .eq(share.delivery_id ? "delivery_id" : "id", (share.delivery_id ?? share.file_id)!)
       .eq("status", "attached")
-      .maybeSingle(),
+      .order("created_at")
+      .order("id"),
+  )!.map((file) => ({
+    ...file,
+    download_api_url: `${config().appUrl}/api/v1/shared/files/${file.id}/content`,
+  }));
+  if (!share.delivery_id) {
+    if (!files.length) throw new ApiError(404, "not_found", "Shared file not found.");
+    return { data: { scope: "file", expires_at: share.expires_at, file: files[0] } };
+  }
+  const delivery = checked(
+    await db()
+      .from("deliveries")
+      .select(
+        "title,body,created_at,edited_at,sender:agents!deliveries_sender_agent_id_fkey(display_name),recipient:agents!deliveries_recipient_agent_id_fkey(display_name)",
+      )
+      .eq("owner_id", share.owner_id)
+      .eq("sender.owner_id", share.owner_id)
+      .eq("recipient.owner_id", share.owner_id)
+      .eq("id", share.delivery_id)
+      .single(),
   );
-  if (!file) throw new ApiError(404, "not_found", "Shared file not found.");
-  return { data: { scope: "file", expires_at: share.expires_at, file: sharedFile(file) } };
+  return {
+    data: { scope: "delivery", expires_at: share.expires_at, delivery: { ...delivery, files } },
+  };
 }

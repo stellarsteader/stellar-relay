@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "./icon";
 import { LinkedText } from "./linked-text";
+import { visibleName } from "@/lib/file-name";
 import { findLinks, titleLinks } from "@/lib/linkify";
 import { Select } from "./select";
 import {
@@ -257,7 +258,10 @@ export default function DeliveryDetail({ id }: { id: string }) {
                       onChange={setTarget}
                       options={[
                         { value: "delivery", label: "Entire delivery" },
-                        ...(d.files ?? []).map((f) => ({ value: f.id, label: `File: ${f.name}` })),
+                        ...(d.files ?? []).map((f) => ({
+                          value: f.id,
+                          label: `File: ${visibleName(f.name)}`,
+                        })),
                       ]}
                     />
                   </div>

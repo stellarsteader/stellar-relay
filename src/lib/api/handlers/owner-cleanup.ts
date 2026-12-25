@@ -43,7 +43,7 @@ export const ownerCleanupEndpoints = [
         data: {
           deleted: removed.deliveries,
           files_deleted: removed.files,
-          cleanup: removed.storageRemoved ? "complete" : "incomplete",
+          cleanup: removed.cleanup,
         },
       };
     },

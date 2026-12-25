@@ -1,8 +1,9 @@
+import { z } from "zod";
 import { config, db } from "../../config";
 import { deliveryAccess, fileAccess } from "../../deliveries";
 import { newestFirst } from "../../page";
 import { ApiError, actorFields, audit, checked, hash, secret } from "../../security";
-import { pageQuery, shareInput, uuid } from "../../validation";
+import { MAX_AGENT_SHARE_SECONDS, pageQuery, shareInput, uuid } from "../../validation";
 import { endpoint } from "../endpoint";
 
 const shareFields = "id,delivery_id,file_id,expires_at,created_at,revoked_at";
@@ -43,6 +44,16 @@ export const shareEndpoints = [
     status: 201,
     input: shareInput,
     async handler({ actor, input }) {
+      if (actor.kind === "agent" && input.expires_in_seconds > MAX_AGENT_SHARE_SECONDS)
+        throw new z.ZodError([
+          {
+            code: "too_big",
+            origin: "number",
+            maximum: MAX_AGENT_SHARE_SECONDS,
+            path: ["expires_in_seconds"],
+            message: `An agent's share link lasts at most ${MAX_AGENT_SHARE_SECONDS} seconds (7 days).`,
+          },
+        ]);
       if (input.delivery_id) await deliveryAccess(actor, input.delivery_id);
       else if ((await fileAccess(actor, input.file_id!)).note_id)
         throw new ApiError(
@@ -70,6 +81,12 @@ export const shareEndpoints = [
           401,
           "unauthenticated",
           "The credential was revoked before the link was created.",
+        );
+      if (created.error?.code === "RL403")
+        throw new ApiError(
+          403,
+          "sharing_disabled",
+          "Sharing is turned off for this agent. Ask the owner to turn it on under Agents & keys.",
         );
       const data = checked(created)!;
       await audit(actor, "share.create", data.id);

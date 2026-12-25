@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { config, db } from "./config";
 import { Actor, ApiError, checked, audit } from "./security";
+import { visibleName } from "./file-name";
 import { UPLOAD_CHUNK_BYTES } from "./validation";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -326,7 +327,7 @@ export async function streamFile(
 ) {
   const headers = new Headers({
     "Content-Type": "application/octet-stream",
-    "Content-Disposition": `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`,
+    "Content-Disposition": `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(visibleName(file.name)).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`,
     "Content-Length": String(file.size),
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",

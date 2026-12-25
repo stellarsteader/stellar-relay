@@ -2,11 +2,11 @@ import { z } from "zod";
 import { deleteAgent } from "../../agent-delete";
 import { config, db } from "../../config";
 import { newestFirst } from "../../page";
-import { ApiError, audit, checked, hash, secret } from "../../security";
+import { ApiError, audit, checked, hash, rpc, secret } from "../../security";
 import { agentInput, pageQuery, tokenInput, uuid } from "../../validation";
 import { endpoint } from "../endpoint";
 
-const agentFields = "id,handle,display_name,active,created_at";
+const agentFields = "id,handle,display_name,active,can_share,created_at";
 const tokenFields = "id,agent_id,label,prefix,created_at,revoked_at";
 
 export const ownerAgentEndpoints = [
@@ -55,11 +55,16 @@ export const ownerAgentEndpoints = [
     method: "PATCH",
     path: "/api/owner/agents/{id}",
     id: "setAgentActive",
-    summary: "Activate or deactivate an agent",
+    summary: "Activate or deactivate an agent, or allow or stop it issuing share links",
     auth: "owner",
     response: "Agent",
     params: { id: uuid },
-    input: z.object({ active: z.boolean() }).strict(),
+    input: z
+      .object({ active: z.boolean().optional(), can_share: z.boolean().optional() })
+      .strict()
+      .refine((x) => x.active !== undefined || x.can_share !== undefined, {
+        message: "Give active, can_share or both.",
+      }),
     async handler({ actor, params: { id }, input }) {
       const data = checked(
         await db()
@@ -71,7 +76,10 @@ export const ownerAgentEndpoints = [
           .maybeSingle(),
       );
       if (!data) throw new ApiError(404, "not_found", "Agent not found.");
-      await audit(actor, input.active ? "agent.activate" : "agent.deactivate", id);
+      if (input.active !== undefined)
+        await audit(actor, input.active ? "agent.activate" : "agent.deactivate", id);
+      if (input.can_share !== undefined)
+        await audit(actor, input.can_share ? "agent.sharing_on" : "agent.sharing_off", id);
       return { data };
     },
   }),
@@ -127,30 +135,18 @@ export const ownerAgentEndpoints = [
     params: { id: uuid },
     input: tokenInput,
     async handler({ actor, params: { id }, input }) {
-      const agent = checked(
-        await db()
-          .from("agents")
-          .select("id")
-          .eq("id", id)
-          .eq("owner_id", actor.ownerId)
-          .eq("active", true)
-          .maybeSingle(),
-      );
-      if (!agent) throw new ApiError(404, "not_found", "Active agent not found.");
       const token = secret("rla_");
-      const data = checked(
-        await db()
-          .from("api_tokens")
-          .insert({
-            owner_id: actor.ownerId,
-            agent_id: id,
-            label: input.label,
-            token_hash: hash(token),
-            prefix: token.slice(0, 12),
-          })
-          .select(tokenFields)
-          .single(),
-      )!;
+      const [data] = rpc(
+        await db().rpc("create_agent_token", {
+          p_owner_id: actor.ownerId,
+          p_session: actor.credentialId,
+          p_agent: id,
+          p_limit: config().tokenLimit,
+          p_label: input.label,
+          p_hash: hash(token),
+          p_prefix: token.slice(0, 12),
+        }),
+      );
       await audit(actor, "token.issue", data.id);
       return { data: { ...data, token } };
     },

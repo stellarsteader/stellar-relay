@@ -13,15 +13,17 @@ import {
 } from "./helpers";
 
 // Completing an upload while Storage stalls. The server code runs in this process, with a
-// short time budget, and reaches local Supabase through a proxy that can stop answering.
+// short time budget (the tries that must succeed have the usual one), and reaches local Supabase through a proxy that can stop answering.
 const local = localSupabase();
 const { client, storage } = local;
 const { ok, count } = checker();
 const CHUNK = 3_000_000,
-  BUDGET = 1500;
+  BUDGET = 4000;
 type Stall = "chunk read" | "upload body" | "upload answer" | "check of the stored file";
 let stalls: Stall[] = [],
   delay = 0;
+/** The stalls that calls have run into. */
+const reached = new Set<Stall>();
 
 const target = new URL(process.env.SUPABASE_URL!);
 const proxy = createServer((incoming, outgoing) => {
@@ -29,7 +31,7 @@ const proxy = createServer((incoming, outgoing) => {
   const reading = object && incoming.method === "GET";
   const uploading = object && incoming.method === "POST";
   const chunk = incoming.url!.includes("/chunks/");
-  const stalled = (stall: Stall) => stalls.includes(stall);
+  const stalled = (stall: Stall) => stalls.includes(stall) && Boolean(reached.add(stall));
   if (reading && stalled(chunk ? "chunk read" : "check of the stored file")) return;
   const upstream = forward(
     {
@@ -110,20 +112,23 @@ try {
     }
     return { id, bytes };
   };
-  const attempt = async (id: string) => {
+  const attempt = async (id: string, budget?: number) => {
+    reached.clear();
     const began = performance.now();
-    const error = await completeUpload(actor, id, BUDGET).then(
+    const error = await completeUpload(actor, id, budget).then(
       () => null,
       (error) => error,
     );
     return { error, ms: performance.now() - began };
   };
+  /** Whether the call met the stall and its budget ended it; two budgets in a row would take longer. */
   const refused = ({ error, ms }: Awaited<ReturnType<typeof attempt>>) =>
+    reached.has(stalls[0]) &&
     error instanceof ApiError &&
     error.status === 503 &&
     error.code === "storage_unavailable" &&
     ms >= BUDGET - 50 &&
-    ms < BUDGET + 1000;
+    ms < BUDGET + 3000;
   const state = async (id: string) => ({
     stored: (await storedObjects(local, id)).includes(`pending/${id}`),
     completed: data(await client.from("files").select("upload_completed_at").eq("id", id).single())
@@ -140,7 +145,10 @@ try {
   for (stage of ["chunk read", "upload body"] as const) {
     const file = await uploaded();
     stalls = [stage as Stall];
-    ok(refused(await attempt(file.id)), `a stalled ${stage} ends as storage_unavailable in time`);
+    ok(
+      refused(await attempt(file.id, BUDGET)),
+      `a stalled ${stage} ends as storage_unavailable in time`,
+    );
     const { stored, completed } = await state(file.id);
     ok(!stored && !completed, `a stalled ${stage} leaves no final object`);
     ok(await finishes(file), `completion works once the ${stage} no longer stalls`);
@@ -149,9 +157,9 @@ try {
   stage = "upload answer";
   const file = await uploaded();
   // Three chunk reads use up most of the budget; the upload gets only what is left.
-  delay = 350;
+  delay = 900;
   stalls = ["upload answer", "check of the stored file"];
-  ok(refused(await attempt(file.id)), "every phase shares one budget");
+  ok(refused(await attempt(file.id, BUDGET)), "every phase shares one budget");
   ok(!(await state(file.id)).completed, "an upload that is never confirmed is not completed");
   ok(await finishes(file), "a retry recognizes the file that Storage did keep");
 

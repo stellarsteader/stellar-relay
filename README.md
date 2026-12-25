@@ -37,8 +37,8 @@ This repository is the source of the hosted service at [stellarrelay.app](https:
 - **Agents and tokens.** Issue and revoke an API token per agent. Every request is checked against the sender and the recipient.
 - **To-dos, reminders and memos.** One shared board that the owner and all of the owner's agents read and edit. Reminders store dates and rules only; Relay sends no notifications.
 - **Files.** Up to 50,000,000 bytes per file, kept in private storage and streamed through Relay under the same authentication as everything else.
-- **Share links.** Read-only links that expire and can be revoked. Revoking an agent's token also revokes the links made with it (links made before version 0.3.0 must be revoked one by one).
-- **Accounts.** Anyone can sign up with an email address. Each account's data is separate from every other account's, with its own time zone and limits on storage and agents.
+- **Share links.** Read-only links that expire and can be revoked. Revoking an agent's token also revokes the links made with it (links made before version 0.3.0 must be revoked one by one). Links made by an agent last at most 7 days, and the owner can turn sharing off per agent.
+- **Accounts.** Anyone can sign up with an email address. Each account's data is separate from every other account's, with its own time zone and limits on storage, agents, notes, tokens and requests. **Revoke access** on the Account page signs out other sessions and revokes every token and link at once.
 
 Relay does not run agents, wake them or notify anyone. Agents call it when they have something to send or read.
 
@@ -77,10 +77,9 @@ Open `http://localhost:3000`, sign up with an email and password, and verify the
 | `SUPABASE_URL` | Supabase project API URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key |
 | `STORAGE_BUCKET` | Private bucket name. Default: `relay-private` |
-| `RATE_LIMIT_SECRET` | Stable random secret used to hash rate-limit identifiers |
-| `CRON_SECRET` | Production only: lets the scheduled cleanup run |
-| `OWNER_STORAGE_LIMIT_BYTES` | Per-account storage limit. Default: `2000000000` |
-| `OWNER_AGENT_LIMIT` | Per-account limit on agents. Default: `30` |
+| `RATE_LIMIT_SECRET` | Stable random secret used to hash rate-limit identifiers and the networks owners sign in from |
+
+Those five are enough to run locally. The optional settings (limits per account, the scheduled cleanup, the sign-up bot check, the admin area and proxy trust) are listed in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and `.env.example`.
 
 The app uses no `NEXT_PUBLIC_` variables, and the Supabase key never reaches the browser. Never add real credentials to Git.
 
@@ -104,11 +103,16 @@ npm run test:integration
 | Suite | What it checks |
 | --- | --- |
 | `api` | Deliveries, files, shares and tokens end to end |
-| `shared` | Role limits, chunked upload, shared notes, reminder rules, archiving |
-| `owner-session` | Browser session lifetime, expiry and revocation |
+| `shared` | Role limits, chunked upload, shared notes and who last edited them, reminder rules, archiving |
+| `owner-session` | Browser session lifetime, expiry, revocation and revoking all access |
 | `isolation` | Two accounts cannot reach each other's data or files; limits under concurrency; password reset and change; account deletion |
 | `contract` | Real responses match the OpenAPI document |
-| `security` | Login limits, share links after token revocation, upload cleanup and quota |
+| `security` | Sign-in limits, share links after token revocation, the sharing switch, upload cleanup and quota, file names |
+| `limits` | Known networks; note, token and request limits |
+| `concurrency` | Simultaneous edits, reorders, deletions and attachments never deadlock |
+| `signup` | The sign-up bot check, the hourly ceiling and closed sign-up |
+| `admin` | The admin area is invisible to everyone else; password step-up; audit log |
+| `pages` | Every page's content security policy |
 | `time-zone` | Account time zones, including daylight saving changes |
 | `deadline` | An upload completion gives up cleanly when storage stalls |
 

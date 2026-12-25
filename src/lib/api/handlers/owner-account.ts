@@ -2,9 +2,15 @@ import {
   changeOwnerPassword,
   deleteOwnerAccount,
   ownerAccount,
+  revokeAllAccess,
   updateOwnerAccount,
 } from "../../owner-account";
-import { ownerAccountPatchInput, ownerDeleteInput, ownerPasswordInput } from "../../validation";
+import {
+  ownerAccountPatchInput,
+  ownerDeleteInput,
+  ownerPasswordInput,
+  ownerRevokeAllInput,
+} from "../../validation";
 import { setSessionCookie } from "../../web-auth";
 import { endpoint } from "../endpoint";
 import { json } from "../http";
@@ -42,6 +48,16 @@ export const ownerAccountEndpoints = [
     input: ownerPasswordInput,
     handler: ({ actor, input }) =>
       changeOwnerPassword(actor, input.current_password, input.new_password),
+  }),
+  endpoint({
+    method: "POST",
+    path: "/api/owner/account/revoke-all",
+    id: "ownerRevokeAll",
+    summary: "Sign out the other browser sessions and revoke all agent tokens and share links",
+    auth: "owner",
+    response: "OwnerAccessRevoked",
+    input: ownerRevokeAllInput,
+    handler: ({ actor, input }) => revokeAllAccess(actor, input.current_password),
   }),
   endpoint({
     method: "POST",

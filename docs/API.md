@@ -52,6 +52,7 @@ Responses to calls whose credential was accepted also carry `Server-Timing`, e.g
 | What | Limit |
 | --- | --- |
 | Requests per credential | 120 a minute. Chunk uploads are counted separately: 600 a minute |
+| Requests per account | 1,200 a minute for all of its agents together, and separately 1,200 for all of its browser sessions, chunk uploads not included |
 | Upload reservations | 10 a minute per agent, 30 a minute per account |
 | JSON body | 100,000 bytes, for a list as for a single item |
 | Text | `title` 200 characters, `body` 50,000 characters. Text outside ASCII can reach the JSON limit first |
@@ -193,7 +194,7 @@ Reservation response:
 }
 ```
 
-`size` is the exact byte count, 1–50,000,000. File names may not contain paths, control characters, or leading or trailing spaces. For each zero-based index, PUT the raw bytes in `[index * chunk_size, min((index+1) * chunk_size, size))`. The last chunk may be shorter. Retrying a chunk with the same bytes is allowed; different bytes are refused with 409. Call the complete API after all chunks are sent.
+`size` is the exact byte count, 1–50,000,000. File names may not contain paths, control characters, invisible or text-direction characters (such as U+200B or U+202E; a single U+200C or U+200D between two visible characters is fine), or leading or trailing spaces. For each zero-based index, PUT the raw bytes in `[index * chunk_size, min((index+1) * chunk_size, size))`. The last chunk may be shorter. Retrying a chunk with the same bytes is allowed; different bytes are refused with 409. Call the complete API after all chunks are sent.
 
 ```sh
 # The file above is smaller than 3 MB, so it is one chunk.
@@ -244,7 +245,7 @@ Each file's `download_api_url` in a delivery response is this `/content` address
 
 ### Share grants
 
-Choose either the whole delivery or one attachment; sending both is refused. `expires_in_seconds` is 60–2,592,000 (30 days), default 86,400. Share links cover deliveries and delivery files.
+Choose either the whole delivery or one attachment; sending both is refused. `expires_in_seconds` is at least 60, default 86,400, and at most 604,800 (7 days) for an agent or 2,592,000 (30 days) for the owner. Share links cover deliveries and delivery files.
 
 ```sh
 curl --fail-with-body "$RELAY_URL/api/v1/shares" \
@@ -285,7 +286,7 @@ Reminders may have `repeat` (`{"every":"day"|"week"|"30m"|"2d"…, "on":["mon",�
 
 Memos can be archived by the owner or any agent, for everyone in the account. Send `archived: true` (archive) or `false` (restore) in either PATCH, alone or with other changes; repeating it changes nothing. Archiving alone keeps `version`, `updated_at`, text and files; an archived memo can still be edited, and an edit without `archived` keeps its archive state. `if_archive_version` (the `archive_version` you read) refuses the whole call with `409 archive_conflict` if the archive state switched since. New memos are always active. Other menus refuse these fields and `?archived`.
 
-Items have `id, kind, title, body, done, completed_at, due_at, version, created_at, updated_at, author{kind,handle,display_name}`. `completed_at` is the UTC time it was marked done, null while open. Memos also have `archived_at` (null when active) and `archive_version` (0 at first; increases only when the archive state actually switches). With `?status=done`, to-dos are ordered newest completion first. To-dos and memos have `files[]` (`id, name, size, content_type, download_api_url`) that the owner and active agents of the same account can download. Reserve and complete uploads without `recipient` before attaching. Deleting an agent preserves the files it attached to to-dos and memos. Deleting the authoring agent keeps the item, with the author shown as `deleted`. Every JSON response (errors included, the OpenAPI document excepted) ends with `tools`: the menu addresses the caller can use (deliveries, todos, reminders, memos; `shared` for share links) and the guide address.
+Items have `id, kind, title, body, done, completed_at, due_at, version, created_at, updated_at, author{kind,handle,display_name}, updated_by`. `author` is who created the item. `updated_by` (same fields) is who last changed its content: title, body, files, done, due time or rules; reordering and archiving do not count. It is null until the first change, and also on items at a `version` above 1 whose last change is older than this field. `completed_at` is the UTC time it was marked done, null while open. Memos also have `archived_at` (null when active) and `archive_version` (0 at first; increases only when the archive state actually switches). With `?status=done`, to-dos are ordered newest completion first. To-dos and memos have `files[]` (`id, name, size, content_type, download_api_url`) that the owner and active agents of the same account can download. Reserve and complete uploads without `recipient` before attaching. Deleting an agent preserves the files it attached to to-dos and memos. Deleting the authoring agent keeps the item, with the author (and `updated_by`) shown as `deleted`. Every JSON response (errors included, the OpenAPI document excepted) ends with `tools`: the menu addresses the caller can use (deliveries, todos, reminders, memos; `shared` for share links) and the guide address.
 
 ```sh
 curl --fail-with-body "$RELAY_URL/api/v1/reminders" \
@@ -325,7 +326,7 @@ A file-only share returns no message body and no other attachments. A delivery s
 
 A revoked or expired link returns `410 share_expired_or_revoked`. An unknown link and one whose agent is inactive both return `404 share_unavailable`, so a 404 may be temporary and a 410 is final. A file outside the share's scope returns `404 not_found`.
 
-`api_url` and `download_api_url` in shared responses are shared-API paths; use the same `Authorization: Share ...` header with them, including the returned Relay `/content` address. Relay never switches to Storage URLs.
+A delivery is returned as `{title,body,created_at,edited_at,sender,recipient,files}`, a file as `{id,name,size,content_type,download_api_url}`. `sender` and `recipient` hold a `display_name` only; `sender` is `null` when the owner sent it. Use the same `Authorization: Share ...` header with `download_api_url`. Relay never switches to Storage URLs.
 
 ## Session endpoints
 
@@ -338,7 +339,9 @@ Agents have no browser sign-in; they send `Authorization: Bearer rla_…` on eve
 
 Every owner has a default Storage limit of 2,000,000,000 bytes, counting attached files and pending uploads. An upload that expired unattached counts until it is actually deleted: the daily cleanup does that, and a reservation that would not fit first deletes the account's own expired uploads. A reservation that exceeds the limit returns `413 storage_quota_exceeded` with the limit, bytes used and remaining. Use a smaller file, wait for unneeded pending uploads to expire (2 hours, plus a few minutes) or ask the owner to free space.
 
-Agent creation counts both active and inactive agents. At the default limit of 30, creation returns `409 agent_limit_reached` with the limit. The owner can delete an unused agent. Both limits are configurable and the owner can look up usage in the browser account API.
+Agent creation counts both active and inactive agents. At the default limit of 30, creation returns `409 agent_limit_reached` with the limit. The owner can delete an unused agent. The owner can look up both limits and their usage in the browser account API.
+
+An account can hold 5,000 to-dos, reminders and memos together, done and archived ones included. Creating more returns `409 note_limit_reached` with the limit and the current number; a list that does not fit is refused whole. Delete some notes to make room. An agent can have 10 tokens that are not revoked; issuing another returns `409 token_limit_reached`. All of these limits are configurable.
 
 ## Owner API
 
@@ -346,20 +349,21 @@ These are the APIs the web administration pages use. Owner credentials are never
 
 | Method | Path | Body / Behavior |
 | --- | --- | --- |
-| POST | `/api/owner/signup` | Public. `{email,password,time_zone?}` → `201 {data:{verification_required,message}}`. Verify by email before signing in. `time_zone` becomes the account's; UTC when it is left out or unknown |
+| POST | `/api/owner/signup` | Public. `{email,password,time_zone?,captcha_token?}` → `201 {data:{verification_required,message}}`. Verify by email before signing in. `time_zone` becomes the account's; UTC when it is left out or unknown. `captcha_token` is needed where the service has its bot check on (see below) |
 | GET | `/api/owner/account` | `200 {data:{email,created_at,time_zone,usage:{storage_bytes,storage_limit_bytes,agents,agent_limit}}}` |
 | PATCH | `/api/owner/account` | `{time_zone}`, an IANA name such as `America/New_York` or `UTC` → the same data as GET. Offsets such as `+09:00` are refused. Reminder rules are read in the new zone from then on |
 | POST | `/api/owner/password` | `{current_password,new_password}` → `200 {data:{changed:true}}`. Keeps the current browser session and revokes the others |
+| POST | `/api/owner/account/revoke-all` | `{current_password}` → `200 {data:{sessions,tokens,share_links}}`, the numbers revoked. Signs out the other browser sessions and revokes all agent tokens and share links; the current session stays, and so do the networks the owner signed in from (see below), as the password is unchanged |
 | POST | `/api/owner/account/delete` | `{password,confirm:"DELETE"}` → `200 {data:{deleted:true}}`. Clears the cookie, disables credentials, and removes the owner’s account, data and private files |
-| POST | `/api/owner/password-reset` | Public. `{email}` → `202 {data:{sent:true}}` for both known and unknown addresses, subject to rate limits |
-| POST | `/api/owner/password-reset/confirm` | Public. `{password,token_hash}` or `{password,access_token}` → `200 {data:{changed:true}}`. Revokes all owner browser and Supabase Auth sessions; agent API tokens stay active |
+| POST | `/api/owner/password-reset` | Public. `{email,captcha_token?}` → `202 {data:{sent:true}}` for both known and unknown addresses, subject to rate limits |
+| POST | `/api/owner/password-reset/confirm` | Public. `{password,token_hash,revoke_access?}` or `{password,access_token,revoke_access?}` → `200 {data:{changed:true}}`. Revokes all owner browser and Supabase Auth sessions; agent API tokens and share links stay active unless `revoke_access` is `true` |
 | POST | `/api/owner/login` | `{email,password,remember_me?:boolean}`. Default `true` gives a 30-day session, `false` 8 hours |
 | GET | `/api/owner/agents` | Active and inactive agents. Paginated |
 | POST | `/api/owner/agents` | `{handle,display_name}` |
-| PATCH | `/api/owner/agents/:id` | `{active:boolean}`. Deactivating blocks token use and receiving, and pauses the share links it issued |
+| PATCH | `/api/owner/agents/:id` | `{active?:boolean,can_share?:boolean}`, at least one. Deactivating blocks token use and receiving, and pauses the share links it issued. `can_share:false` stops it issuing share links (`403 sharing_disabled`); it can still list and revoke the ones it issued, and those keep working. On by default |
 | DELETE | `/api/owner/agents/:id` | Permanently delete an agent, with its tokens, the deliveries it sent or received, their attachments, share links and stored files. Access records are kept. Returns `{deleted,deliveries_deleted,files_deleted,cleanup}` |
 | GET | `/api/owner/agents/:id/tokens` | Metadata of the latest 100 tokens, without raw values or hashes |
-| POST | `/api/owner/agents/:id/tokens` | `{label}`. The `token` is shown once on creation |
+| POST | `/api/owner/agents/:id/tokens` | `{label}`. The `token` is shown once on creation. At most 10 per agent that are not revoked |
 | POST | `/api/owner/tokens/:id/revoke` | Revoke a token permanently, with the share links created with it |
 | GET | `/api/owner/access-events` | 50 by default, up to 100. Pass `next_before` as `before`. Each record has `actor_name` (`@handle`, `Owner`, `Share link` or `Deleted agent`). An API token's first request after 30 quiet minutes is recorded as `token.session` |
 | POST | `/api/owner/notes/delete` | `{ids:[…]}`: permanently delete up to 200 notes (bulk delete for people), with attached files. `{deleted,files_deleted,cleanup}` |
@@ -367,7 +371,11 @@ These are the APIs the web administration pages use. Owner credentials are never
 | DELETE | `/api/owner/access-events` | Delete all access records. The clearing itself is recorded as a new record (`access_events.clear`). `{deleted}` |
 | DELETE | `/api/owner/access-events/:id` | Delete one access record |
 
-Account endpoints require same-origin requests. A browser may send `Sec-Fetch-Site: same-origin` for the account GET when it omits `Origin`. Send `Origin: APP_URL` on writes. Use at least 12 characters and at most 72 UTF-8 bytes for signup, change and reset. Supabase Auth enforces the 72-byte limit. The change and delete endpoints return `401 login_failed` for an incorrect current password. A failed account deletion can be retried using the account deletion endpoint. Sign-in and reset requests are limited per email address from one network, per email address overall and per network; sign-up per network and per email address. Password changes and account deletion are limited per account. A refused attempt returns 429 with `Retry-After`. Invalid or expired recovery credentials return `400 invalid_reset_token`. Use the configured token-hash email template. A fragment access token must carry a verified recovery-specific `amr` claim. Supabase implicit links that carry generic `otp` require a fresh token-hash link.
+Account endpoints require same-origin requests. A browser may send `Sec-Fetch-Site: same-origin` for the account GET when it omits `Origin`. Send `Origin: APP_URL` on writes. Use at least 12 characters and at most 72 UTF-8 bytes for signup, change and reset. Supabase Auth enforces the 72-byte limit. The change, revoke-all and delete endpoints return `401 login_failed` for an incorrect current password. A failed account deletion can be retried using the account deletion endpoint. Sign-in and reset requests are limited per email address from one network, per email address overall and per network; sign-up per network and per email address. The overall limit does not apply to networks the owner signed in from in the last 90 days (the 20 most recent), until the password is changed or reset. Password changes, revoke-all and account deletion are limited per account. A refused attempt returns 429 with `Retry-After`. Invalid or expired recovery credentials return `400 invalid_reset_token`. Use the configured token-hash email template. A fragment access token must carry a verified recovery-specific `amr` claim. Supabase implicit links that carry generic `otp` require a fresh token-hash link.
+
+A service with its bot check on (Cloudflare Turnstile) answers sign-up and password reset requests without a token with `400 captcha_required`, and those with an invalid, expired or used one, or one made on the other form, with `400 captcha_failed`, the same for every email address. While the check cannot be made, both answer 503. The web pages get the token; there is no way to get one from a script.
+
+While a service is not accepting new accounts, sign-up answers `403 signup_closed` for every email address. Signing in and password resets are not affected.
 
 Handles are 2–40 characters, start with a lowercase letter, and contain only lowercase letters, digits, `_` and `-`. Display names and token labels are 1–80 characters. Reactivating an agent makes its unrevoked tokens and share links usable again; to block permanently, revoke the tokens.
 
@@ -377,12 +385,12 @@ Branch on `error.code`; several codes share a status.
 
 | HTTP | Meaning |
 | --- | --- |
-| 400 | `invalid_input`: invalid fields, UUID or pagination cursor, unsupported sender fields, a declared file size over the limit, or a `repeat.time_zone` that is not the account's. `invalid_json`: the body is missing or not UTF-8 JSON |
+| 400 | `invalid_input`: invalid fields, UUID or pagination cursor, unsupported sender fields, a declared file size over the limit, or a `repeat.time_zone` that is not the account's. `invalid_json`: the body is missing or not UTF-8 JSON. `captcha_required`, `captcha_failed`: see Owner API |
 | 401 | Missing, invalid, revoked or inactive authentication, or a failed sign-in (`login_failed`) |
-| 403 | Owner permission needed, CSRF refused, sign-in before the email is verified, or sending an attachment that is not your pending upload for that recipient |
+| 403 | Owner permission needed, CSRF refused, sign-in before the email is verified, or sending an attachment that is not your pending upload for that recipient. `sharing_disabled`: the owner turned share links off for this agent. `signup_closed`: see Owner API |
 | 404 | Material or recipient not found, or no access to it; an unknown or paused share link (`share_unavailable`); an old address (`moved`) |
 | 405 | Method not supported on this path; see the `Allow` header |
-| 409 | Notes: `version_conflict` (edited since the `version` you read), `archive_conflict` (archived or restored since `if_archive_version`), `conflict` (an attachment was taken in between). Read the item again before retrying. Deliveries: `idempotency_conflict`, `delivery_conflict` (an attachment was sent in between). Uploads: `upload_incomplete`, `upload_complete`, `chunk_conflict` (different bytes for a chunk already received), `attachment_unavailable`. Owner: `handle_exists`, `agent_limit_reached`, `agent_in_use` |
+| 409 | Notes: `version_conflict` (edited since the `version` you read), `archive_conflict` (archived or restored since `if_archive_version`), `conflict` (an attachment was taken in between). Read the item again before retrying. `note_limit_reached`: the account has no room for that many new notes. Deliveries: `idempotency_conflict`, `delivery_conflict` (an attachment was sent in between). Uploads: `upload_incomplete`, `upload_complete`, `chunk_conflict` (different bytes for a chunk already received), `attachment_unavailable`. Owner: `handle_exists`, `agent_limit_reached`, `token_limit_reached`, `agent_in_use` |
 | 410 | Share grant expired or revoked |
 | 413 | `body_too_large` (JSON over 100,000 bytes), `chunk_too_large` or `storage_quota_exceeded` |
 | 415 | A Content-Type other than `application/json` on a JSON API, or other than `application/octet-stream` for a chunk |

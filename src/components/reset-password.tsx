@@ -48,7 +48,11 @@ export default function ResetPassword() {
     try {
       await api("/api/owner/password-reset/confirm", {
         method: "POST",
-        body: JSON.stringify({ password, ...token.current }),
+        body: JSON.stringify({
+          password,
+          revoke_access: fields.has("revoke_access"),
+          ...token.current,
+        }),
       });
       token.current = null;
       form.reset();
@@ -71,6 +75,20 @@ export default function ResetPassword() {
       <p className="muted">Use 12 to 72 characters for your new password.</p>
       <form className="stack" onSubmit={submit}>
         <NewPasswordFields disabled={busy || linkState !== "ready"} />
+        <div className="field">
+          <label className="login-remember">
+            <input
+              type="checkbox"
+              name="revoke_access"
+              disabled={busy || linkState !== "ready"}
+              aria-describedby="revoke-access-help"
+            />
+            <span>Also revoke all agent tokens and share links</span>
+          </label>
+          <span className="help" id="revoke-access-help">
+            Use it if others had access; agents then need new tokens.
+          </span>
+        </div>
         {linkState === "invalid" ? (
           <Link href="/login?mode=reset" className="button login-submit">
             Request a new link

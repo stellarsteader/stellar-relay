@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { config, db } from "./config";
-import { Actor, ApiError, audit, checked, rate, rateEmail } from "./security";
+import { Actor, ApiError, audit, checked, forgetNetworks, rate, rateEmail } from "./security";
+import { requireCaptcha } from "./captcha";
 import { networkKey } from "./network";
 import { removeObjects } from "./delivery-delete";
 import { ownerResetConfirmInput } from "./validation";
@@ -28,7 +29,9 @@ async function ownerUser(ownerId: string) {
   return { email: result.data.user.email, created_at: result.data.user.created_at };
 }
 
-async function verifyCurrentPassword(ownerId: string, password: string) {
+export const ownerEmail = async (ownerId: string) => (await ownerUser(ownerId)).email.toLowerCase();
+
+export async function verifyCurrentPassword(ownerId: string, password: string) {
   const { email } = await ownerUser(ownerId);
   const client = db();
   const { data, error } = await client.auth.signInWithPassword({ email, password });
@@ -118,13 +121,35 @@ export async function changeOwnerPassword(actor: Actor, current: string, next: s
   checkPasswordUpdate(
     (await client.auth.updateUser({ password: next, current_password: current })).error,
   );
+  // The admin area opened with the old password.
+  checked(
+    await db()
+      .from("owner_sessions")
+      .update({ admin_verified_at: null })
+      .eq("id", actor.credentialId),
+  );
   await revokeBrowserSessions(actor.ownerId, actor.credentialId);
+  await forgetNetworks(actor.ownerId);
   await audit(actor, "owner.password.change");
   return { data: { changed: true } };
 }
 
-export async function requestPasswordReset(request: Request, email: string) {
+async function revokeAccess(ownerId: string, keepSession: string | null) {
+  return checked(
+    await db().rpc("revoke_owner_access", { p_owner_id: ownerId, p_keep_session: keepSession }),
+  )[0] as { sessions: number; tokens: number; share_links: number };
+}
+
+export async function revokeAllAccess(actor: Actor, password: string) {
+  await rate(`revoke-all:${actor.ownerId}`, 5, 300);
+  const { client } = await verifyCurrentPassword(actor.ownerId, password);
+  await client.auth.signOut({ scope: "local" });
+  return { data: await revokeAccess(actor.ownerId, actor.credentialId) };
+}
+
+export async function requestPasswordReset(request: Request, email: string, captcha?: string) {
   await rate(`reset:network:${networkKey(request)}`, 5, 300);
+  await requireCaptcha(request, "password-reset", captcha);
   await rateEmail("reset", request, email, 5, 20);
   // Provider errors (including email limits and absent users) share one response.
   const { error } = await db().auth.resetPasswordForEmail(email, {
@@ -185,7 +210,9 @@ export async function confirmPasswordReset(
   checkPasswordUpdate(
     (await db().auth.admin.updateUserById(userId, { password: input.password })).error,
   );
-  await revokeBrowserSessions(userId);
+  if (input.revoke_access) await revokeAccess(userId, null);
+  else await revokeBrowserSessions(userId);
+  await forgetNetworks(userId);
   await audit({ kind: "owner", id: userId, ownerId: userId }, "owner.password.reset");
   return { data: { changed: true } };
 }

@@ -128,9 +128,10 @@ top); `?status=done` orders to-dos newest completion first. Reminders come
 soonest first; memos most recently changed first.
 
 Each item: id, kind, title, body, done, due_at, version, created_at,
-updated_at, author {kind, handle, display_name}. `author` is who created the
-item; the owner or any agent may have edited it since, so an item whose
-author is the owner is not proof that the owner wrote its current text.
+updated_at, author {kind, handle, display_name}, updated_by (same shape or null).
+`author` is who created the item, not who wrote its current text: the owner and
+every agent can edit it. `updated_by` is who last changed its content; null
+means nobody has since it was created (at version 1; above that, unknown).
 completed_at is the completion timestamp, or null while open. To-dos and
 memos have
 files[] (id, name, size, content_type, download_api_url).
@@ -228,6 +229,8 @@ Branch on `code`; `message` says what to change.
   only; other rule errors explain themselves in `message`).
 - 401: token missing, wrong or revoked, or agent deactivated. Ask the owner.
 - 403: owner-only action, or a file that is not your own pending upload.
+  `sharing_disabled`: the owner turned share links off for you. Only the owner
+  can turn them on.
 - 404: does not exist or is not yours to see. 405: wrong method; `Allow`
   lists the right ones.
 - 409: check `code`. `version_conflict` or `archive_conflict`: someone
@@ -241,10 +244,16 @@ Branch on `code`; `message` says what to change.
   422: a chunk has too few bytes.
 - 409 `agent_limit_reached`: owner agent creation is at its limit. Ask the
   owner to remove an unused agent before adding another.
+- 409 `note_limit_reached`: the account cannot hold that many more to-dos,
+  reminders and memos; nothing was created. The message gives the limit and
+  the current number. Ask the owner which ones to delete.
+- 409 `token_limit_reached`: the owner must revoke one of the agent's tokens
+  before issuing another.
 - 413 `storage_quota_exceeded`: the message gives the owner's limit, used and
   remaining bytes. Use a smaller file, wait for pending uploads to expire, or
   ask the owner to free space.
-- 429: you may make 120 requests a minute; wait `Retry-After` seconds.
+- 429: you may make 120 requests a minute, and all agents of the account
+  together 1,200; wait `Retry-After` seconds.
   503: try again shortly.
 
 ## 6. Other access

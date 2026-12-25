@@ -18,10 +18,17 @@ Set these in the Production environment. A Preview deployment needs its own valu
 | `SUPABASE_URL` | Supabase project API URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key. It is never sent to the browser |
 | `STORAGE_BUCKET` | Private bucket name. Default: `relay-private` |
-| `RATE_LIMIT_SECRET` | Stable random secret used to hash rate-limit identifiers |
+| `RATE_LIMIT_SECRET` | Stable random secret used to hash rate-limit identifiers and the networks owners sign in from. Changing it forgets those networks, and admins have to sign in again |
 | `CRON_SECRET` | At least 32 characters. Lets Vercel Cron run the daily cleanup; without it the cleanup address does not exist |
 | `OWNER_STORAGE_LIMIT_BYTES` | Per-account storage limit. Default: `2000000000` |
 | `OWNER_AGENT_LIMIT` | Per-account limit on agents. Default: `30` |
+| `OWNER_NOTE_LIMIT` | Per-account limit on to-dos, reminders and memos together, done and archived ones included. Default: `5000` |
+| `AGENT_TOKEN_LIMIT` | Per-agent limit on tokens that are not revoked. Default: `10` |
+| `OWNER_REQUESTS_PER_MINUTE` | Per-account limit on requests a minute, chunk uploads not included: all agent tokens together, and separately all browser sessions together. Default: `1200` |
+| `SIGNUP_HOURLY_LIMIT` | New accounts allowed in any one hour, all visitors together. Approximate: sign-ups at the same moment can pass it by a few. Default: `200` |
+| `SIGNUP_DISABLED` | `1` refuses new accounts whatever the switch in the admin area says |
+| `ADMIN_USER_IDS` | Supabase Auth user UUIDs of the admins, separated by commas (see below). Empty, or with any entry that is not a UUID, there is no admin area |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Keys of a Cloudflare Turnstile widget. With both set, creating an account and requesting a password reset need its check (see below). With neither it is off; with only one, both are refused |
 
 Generate the two secrets with `openssl rand -hex 32`.
 
@@ -31,7 +38,7 @@ Generate the two secrets with `openssl rand -hex 32`.
 
 ## Daily cleanup
 
-`vercel.json` schedules `GET /api/cron/cleanup` once a day at 18:00 UTC. It deletes uploads that expired without being attached, leftover upload chunks, expired browser sessions, expired rate-limit rows and expired delivery retry keys. An expired upload counts toward an account's storage limit until it has actually been deleted. After the first scheduled run, look for a log entry with `action: "cleanup"`.
+`vercel.json` schedules `GET /api/cron/cleanup` once a day at 18:00 UTC. It deletes uploads that expired without being attached, leftover upload chunks, stored files whose deletion failed earlier, expired browser sessions, expired rate-limit rows, expired delivery retry keys and networks no owner signed in from for 90 days. An expired upload counts toward an account's storage limit until it has actually been deleted. After the first scheduled run, look for a log entry with `action: "cleanup"`.
 
 `npm run storage:cleanup` runs the same job by hand, using `.env.local`.
 
@@ -56,6 +63,29 @@ File bytes travel through the app's own origin: uploads in requests of at most 3
 
 `supabase/config.toml` is for local development. Do not push it to a hosted project.
 
+## Bot check
+
+[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) can guard sign-up and password reset requests. Signing in and choosing a new password never need it.
+
+1. In the Cloudflare Dashboard, add a Turnstile widget in **Managed** mode and allow only the hostname of `APP_URL`. Tokens for any other hostname are refused.
+2. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, then deploy. The pages' content security policy admits Cloudflare's script and frame only while both are set.
+
+Set both keys or neither. With only one, sign-up and reset requests are refused with 503, and the mistake is logged once per server instance as `action: "captcha.settings"`. The same happens with `TURNSTILE_VERIFY_URL`, which is for the tests only, on Vercel or with an address outside this machine.
+
+A token counts only for the form it was made on. Cloudflare's test keys do not work here: their tokens name another hostname. If every visitor is refused and the log says `outcome: "other_hostname"`, `APP_URL` and the address visitors use differ.
+
+The server sends Cloudflare the token and, when a trusted proxy gives it, the visitor's address; never the email. While Cloudflare cannot be reached, or refuses the secret key, sign-up and reset requests are refused with 503 and logged as `action: "captcha.verify"`.
+
+## Admin
+
+An owner whose Auth user UUID is in `ADMIN_USER_IDS` can open `/admin` while signed in on the web. It lists the accounts with their figures (storage, agents, deliveries, notes) but no titles, texts, file names or agent names, and has the switch that opens or closes sign-up.
+
+- Find the UUID in the Supabase Dashboard under **Authentication → Users**. Changing the variable takes a new deployment, and a newly listed admin has to sign in again.
+- Nothing in the app links to the area. To everyone else, agent tokens included, its page and API give the same status, headers and body as an address that does not exist.
+- The area asks for the password again, for 15 minutes at a time and separately in each browser. Moving the switch always needs the password.
+- Closing sign-up refuses new accounts with `403 signup_closed`. Signing in and password resets go on. Set `SIGNUP_DISABLED=1` to keep sign-up closed without the switch.
+- The table `admin_events` records each entry, each list page read and each change of the switch, wrong passwords included. Rows can be added but not changed or removed.
+
 ## Request rate limit at the edge
 
 Relay limits requests per credential and per network itself. A Vercel Firewall rule in front of it stops floods before they reach a function.
@@ -75,8 +105,8 @@ Relay applies its per-network limits to the client's address: an IPv4 address, o
 
 ## Known limits
 
-- A person who knows an account's email address and can send requests from many networks can still exhaust the sign-in limit for that email for up to 15 minutes at a time. Existing browser sessions and agent tokens keep working.
-- When a delivery or note is deleted and Storage fails to remove its files, those objects stay in the bucket and no longer count toward the account's limit. The daily cleanup does not find them.
+- **Revoke access** (`/api/owner/account/revoke-all`) leaves the list of networks the owner signed in from, since the password stays the same. Changing or resetting the password clears it.
+- A person who knows an account's email address and can send requests from many networks can still exhaust the sign-in limit for that email for up to 15 minutes at a time. The owner is then refused only from networks they have not signed in from in the last 90 days, or since the password last changed. Existing browser sessions and agent tokens keep working.
 - Running `npm start` behind an HTTPS reverse proxy: HTTP clients that ask for a page address (`/`, `/login`, `/todos` …) get a 500, because the server's own rewrite to the guide is retried over HTTPS against its plain HTTP port. `/agent.md`, `/llms.txt` and everything under `/api/` are unaffected. Vercel is not affected.
 - Share links created before version 0.3.0 are not tied to a token. Revoking the token does not revoke them; revoke them one by one, or deactivate the agent to pause them.
 

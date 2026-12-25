@@ -40,6 +40,10 @@ const values = {
   RATE_LIMIT_SECRET: randomBytes(32).toString("hex"),
   OWNER_STORAGE_LIMIT_BYTES: "2000000000",
   OWNER_AGENT_LIMIT: "30",
+  OWNER_NOTE_LIMIT: "5000",
+  AGENT_TOKEN_LIMIT: "10",
+  OWNER_REQUESTS_PER_MINUTE: "1200",
+  SIGNUP_HOURLY_LIMIT: "200",
 };
 writeFileSync(
   envFile,

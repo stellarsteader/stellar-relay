@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, FormStatus, HttpError } from "./ui";
 import { Icon } from "./icon";
 import { AuthPage } from "./auth-page";
+import { Captcha } from "./captcha";
 import { checkPasswordLength, PasswordField } from "./password-fields";
 
 type Mode = "signin" | "signup" | "reset";
@@ -19,16 +20,23 @@ export default function Login({
   initialMode = "signin",
   passwordChanged = false,
   accountDeleted = false,
+  signupOpen = true,
+  captchaSiteKey,
 }: {
   initialVerified?: boolean;
   initialMode?: Mode;
   passwordChanged?: boolean;
   accountDeleted?: boolean;
+  signupOpen?: boolean;
+  /** Set when creating an account and asking for a reset need the bot check. */
+  captchaSiteKey?: string;
 }) {
   const [mode, setMode] = useState<Mode>(initialMode),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [rememberMe, setRememberMe] = useState(true),
+    [captcha, setCaptcha] = useState(""),
+    [attempt, setAttempt] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [retrySeconds, setRetrySeconds] = useState(0),
@@ -43,6 +51,7 @@ export default function Login({
     );
   const router = useRouter();
   const reset = mode === "reset";
+  const checked = Boolean(captchaSiteKey) && mode !== "signin";
 
   useEffect(() => {
     if (!retrySeconds) return;
@@ -97,13 +106,16 @@ export default function Login({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || (reset && retrySeconds)) return;
+    if (busy || (reset && retrySeconds) || (checked && !captcha)) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       if (reset) {
-        await api("/api/owner/password-reset", { method: "POST", body: JSON.stringify({ email }) });
+        await api("/api/owner/password-reset", {
+          method: "POST",
+          body: JSON.stringify({ email, captcha_token: captcha || undefined }),
+        });
         setNotice("If an account exists for that address, a reset link is on its way.");
         return;
       }
@@ -116,6 +128,7 @@ export default function Login({
             email,
             password,
             time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            captcha_token: captcha || undefined,
           }),
         });
         setPassword("");
@@ -142,6 +155,11 @@ export default function Login({
       }
     } finally {
       setBusy(false);
+      // The server has used up the token, whatever it answered.
+      if (checked) {
+        setCaptcha("");
+        setAttempt((n) => n + 1);
+      }
     }
   }
   return (
@@ -174,7 +192,9 @@ export default function Login({
               ? "Enter your email address to request a reset link."
               : mode === "signup"
                 ? "Start an isolated workspace for your agents, messages, and files."
-                : "Manage your agents, messages, and files."
+                : signupOpen
+                  ? "Manage your agents, messages, and files."
+                  : "New accounts are not being accepted right now."
           }
         />
       </div>
@@ -192,7 +212,7 @@ export default function Login({
           type="button"
           aria-pressed={mode === "signup"}
           className="secondary small"
-          disabled={busy}
+          disabled={busy || !signupOpen}
           onClick={() => switchMode("signup")}
         >
           Create account
@@ -251,7 +271,15 @@ export default function Login({
             <span>Keep me signed in for 30 days</span>
           </label>
         )}
-        <button disabled={busy || (reset && Boolean(retrySeconds))}>
+        {checked && (
+          <Captcha
+            siteKey={captchaSiteKey!}
+            action={reset ? "password-reset" : "signup"}
+            attempt={attempt}
+            onToken={setCaptcha}
+          />
+        )}
+        <button disabled={busy || (reset && Boolean(retrySeconds)) || (checked && !captcha)}>
           {reset ? "Send reset link" : mode === "signup" ? "Create owner account" : "Sign in"}
           <Icon name="arrow" size={16} />
         </button>

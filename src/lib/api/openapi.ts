@@ -1,6 +1,6 @@
 import { z } from "zod";
 import packageJson from "../../../package.json";
-import type { AuthClass, Endpoint } from "./endpoint";
+import { isHidden, type AuthClass, type Endpoint, type HiddenClass } from "./endpoint";
 import {
   MAX_FILE_BYTES,
   MAX_JSON_BYTES,
@@ -70,6 +70,10 @@ const agent = object({
   handle: text,
   display_name: text,
   active: { type: "boolean" },
+  can_share: {
+    type: "boolean",
+    description: "Whether it may issue share links. Links it already issued keep working.",
+  },
   created_at: timestamp,
 });
 const file = object({
@@ -85,6 +89,11 @@ const file = object({
     description:
       "GET this Relay URL with the same credential and authorization scheme as the material response to receive the file bytes. It is not a signed Storage URL and grants no access by itself.",
   },
+});
+const person = object({
+  kind: { type: "string", enum: ["owner", "agent", "deleted"] },
+  handle: { type: ["string", "null"] },
+  display_name: text,
 });
 const note = object(
   {
@@ -110,11 +119,12 @@ const note = object(
     },
     created_at: timestamp,
     updated_at: timestamp,
-    author: object({
-      kind: { type: "string", enum: ["owner", "agent", "deleted"] },
-      handle: { type: ["string", "null"] },
-      display_name: text,
-    }),
+    author: { ...person, description: "Who created it, not who wrote its current text." },
+    updated_by: {
+      ...nullable(person),
+      description:
+        "Who last changed its title, body, files, done, due_at or rules. Null when nothing changed since it was created, or (version above 1) when the change is older than this field. Reordering and archiving do not count.",
+    },
     repeat: {
       ...object(
         {
@@ -191,6 +201,7 @@ const note = object(
     "created_at",
     "updated_at",
     "author",
+    "updated_by",
   ],
 );
 const deliveryProperties = {
@@ -222,6 +233,18 @@ const deliveryProperties = {
   },
 };
 const delivery = object({ ...deliveryProperties, files: array(file) });
+
+const sharedFile = object({
+  id,
+  name: text,
+  size: { type: "integer" },
+  content_type: text,
+  download_api_url: {
+    type: "string",
+    format: "uri",
+    description: "GET with the same Authorization: Share header.",
+  },
+});
 
 const token = object({
   id,
@@ -348,7 +371,7 @@ const schemas: Record<string, Schema> = {
         type: "string",
         enum: ["complete", "incomplete"],
         description:
-          "incomplete: the agent and its records are gone, but some private file bytes could not be removed.",
+          "incomplete: the agent and its records are gone, but some private file bytes could not be removed yet. The daily cleanup retries.",
       },
     }),
   ),
@@ -378,9 +401,20 @@ const schemas: Record<string, Schema> = {
       object({
         scope: { const: "delivery" },
         expires_at: timestamp,
-        delivery: ref("DeliveryItem"),
+        delivery: object({
+          title: text,
+          body: text,
+          created_at: timestamp,
+          edited_at: deliveryProperties.edited_at,
+          sender: {
+            ...nullable(object({ display_name: text })),
+            description: "The agent that sent it; null when the owner did.",
+          },
+          recipient: object({ display_name: text }),
+          files: array(sharedFile),
+        }),
       }),
-      object({ scope: { const: "file" }, expires_at: timestamp, file: ref("FileItem") }),
+      object({ scope: { const: "file" }, expires_at: timestamp, file: sharedFile }),
     ],
   }),
   OwnerSignup: envelope(object({ verification_required: { type: "boolean" }, message: text })),
@@ -398,6 +432,17 @@ const schemas: Record<string, Schema> = {
     }),
   ),
   OwnerPasswordChanged: envelope(object({ changed: { const: true } })),
+  OwnerAccessRevoked: envelope(
+    object({
+      sessions: { type: "integer", minimum: 0, description: "Other browser sessions signed out." },
+      tokens: { type: "integer", minimum: 0, description: "Agent tokens revoked." },
+      share_links: {
+        type: "integer",
+        minimum: 0,
+        description: "Share links revoked that had not expired.",
+      },
+    }),
+  ),
   OwnerAccountDeleted: envelope(object({ deleted: { const: true } })),
   OwnerResetSent: envelope(object({ sent: { const: true } })),
   OwnerSession: envelope(object({ owner: { const: true }, expires_at: timestamp }, ["owner"])),
@@ -475,7 +520,7 @@ const inputNames = new Map<z.ZodType, string>([
 ]);
 
 /** What a caller of each class sends. */
-const security: Record<Exclude<AuthClass, "cron">, Record<string, string[]>[]> = {
+const security: Record<Exclude<AuthClass, HiddenClass>, Record<string, string[]>[]> = {
   public: [],
   "public-same-origin": [],
   share: [{ shareToken: [] }],
@@ -516,7 +561,7 @@ export function openApiDocument(endpoints: Endpoint[]) {
   const paths: Record<string, Record<string, unknown>> = {};
   const inputSchemas: Record<string, Schema> = {};
   for (const endpoint of endpoints) {
-    if (endpoint.auth === "cron") continue;
+    if (isHidden(endpoint.auth)) continue;
     const query = endpoint.query instanceof z.ZodObject ? endpoint.query.shape : endpoint.query;
     const parameters = [
       ...Object.entries(endpoint.params ?? {}).map(([name, type]) => parameter(name, "path", type)),

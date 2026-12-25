@@ -11,6 +11,7 @@ import {
   reportFailure,
   run,
   startApp,
+  strongPassword,
 } from "./helpers";
 
 // Browser session lifetime, expiry and revocation for a temporary owner.
@@ -34,11 +35,11 @@ const request = (path: string, credential = "", method = "GET", body?: unknown, 
     body,
     headers: method === "GET" ? {} : { Origin: origin },
   });
-async function login(remember?: boolean) {
-  const result = await request("/api/owner/login", "", "POST", {
-    email,
-    password,
-    ...(remember === undefined ? {} : { remember_me: remember }),
+async function login(remember?: boolean, network?: string) {
+  const result = await http(new URL("/api/owner/login", base), {
+    method: "POST",
+    body: { email, password, ...(remember === undefined ? {} : { remember_me: remember }) },
+    headers: { Origin: base, ...(network ? { "X-Real-IP": network } : {}) },
   });
   assert.equal(result.status, 200);
   const setCookie = result.headers.get("set-cookie")!;
@@ -256,6 +257,89 @@ try {
       !/; Secure/i.test(remembered.setCookie),
     "cookie is Secure exactly when the app is served over HTTPS",
   );
+
+  stage = "revoke all access";
+  const [mine, other] = [await login(true, clientAddress()), await login(true, clientAddress())];
+  const post = async (path: string, credential: string, body?: unknown) => {
+    const result = await request(path, credential, "POST", body);
+    assert.ok(result.status < 300);
+    return result.payload.data;
+  };
+  /** An agent token, and links made with it and by the owner. */
+  const grant = async (credential: string) => {
+    const { token } = await post(`/api/owner/agents/${agent.payload.data.id}/tokens`, credential, {
+      label: "Revoke all",
+    });
+    const { id } = await post("/api/v1/deliveries", credential, {
+      recipient: agent.payload.data.handle,
+      body: "Shared",
+    });
+    const links = await Promise.all(
+      [token, credential].map((by) => post("/api/v1/shares", by, { delivery_id: id })),
+    );
+    return { token: token as string, links: links.map((link) => `Share ${link.share_token}`) };
+  };
+  const works = async ({ token, links }: Awaited<ReturnType<typeof grant>>) =>
+    Promise.all([
+      request("/api/v1/me", token),
+      ...links.map((link) => request("/api/v1/shared", link)),
+    ]).then((results) => results.map((result) => result.status).join());
+  const revokeAll = (credential: string, current: string, origin?: string) =>
+    request(
+      "/api/owner/account/revoke-all",
+      credential,
+      "POST",
+      { current_password: current },
+      origin,
+    );
+  const access = await grant(mine.cookie);
+  ok(
+    (await revokeAll(mine.cookie, "Wrong-password-123!")).status === 401 &&
+      (await revokeAll(mine.cookie, password, "https://untrusted.invalid")).status === 403 &&
+      (await revokeAll(access.token, password)).status === 403 &&
+      (await works(access)) === "200,200,200",
+    "revoking all access needs the owner's session, origin and current password",
+  );
+  const done = await revokeAll(mine.cookie, password);
+  const { sessions, tokens, share_links } = done.payload.data;
+  ok(
+    done.status === 200 && sessions >= 1 && tokens === 1 && share_links === 2,
+    "it answers with what was revoked",
+  );
+  ok(
+    (await works(access)) === "401,410,410" &&
+      (await request("/api/auth/session", other.cookie)).status === 401 &&
+      (await request("/api/auth/session", mine.cookie)).status === 200,
+    "tokens, links and other sessions end; the session that asked stays",
+  );
+  const recorded = await request("/api/owner/access-events?limit=100", mine.cookie);
+  ok(
+    recorded.payload.data.filter(
+      (event: { action: string }) => event.action === "owner.access.revoke_all",
+    ).length === 1,
+    "it leaves one access record",
+  );
+
+  stage = "revoke on password reset";
+  const reset = async (revoke_access?: boolean) => {
+    const link = data(await client.auth.admin.generateLink({ type: "recovery", email }));
+    password = strongPassword();
+    const result = await request("/api/owner/password-reset/confirm", "", "POST", {
+      password,
+      revoke_access,
+      token_hash: link.properties!.hashed_token,
+    });
+    assert.equal(result.status, 200);
+  };
+  const kept = await grant(mine.cookie);
+  await reset();
+  ok(
+    (await works(kept)) === "200,200,200" &&
+      (await request("/api/auth/session", mine.cookie)).status === 401,
+    "a password reset alone ends sessions only",
+  );
+  await reset(true);
+  ok((await works(kept)) === "401,410,410", "on request it revokes tokens and links as well");
   console.log(
     `Completed ${count()} checks. Browser restart and thirty elapsed days are not simulated.`,
   );

@@ -1,11 +1,19 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Brand } from "./logo";
-import { api, Delivery, FileInfo, Files, ErrorNotice, Loading, date, HttpError } from "./ui";
+import { api, FileInfo, Files, ErrorNotice, Loading, date, HttpError } from "./ui";
+import { visibleName } from "@/lib/file-name";
 type SharedData = {
   scope: "delivery" | "file";
   expires_at: string;
-  delivery?: Delivery;
+  delivery?: {
+    title: string;
+    body: string;
+    created_at: string;
+    sender: { display_name: string } | null;
+    recipient: { display_name: string };
+    files: FileInfo[];
+  };
   file?: FileInfo;
 };
 export default function Shared() {
@@ -67,7 +75,7 @@ export default function Shared() {
                 <div className="eyebrow">
                   Shared {data.scope} · expires {date(data.expires_at)}
                 </div>
-                <h1>{data.delivery?.title || data.file?.name}</h1>
+                <h1>{data.delivery ? data.delivery.title : visibleName(data.file!.name)}</h1>
                 {data.delivery && (
                   <article className="panel">
                     <div className="row-meta" style={{ marginBottom: 20 }}>

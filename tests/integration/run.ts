@@ -10,6 +10,11 @@ for (const name of [
   "contract",
   "time-zone",
   "security",
+  "limits",
+  "concurrency",
+  "signup",
+  "admin",
+  "pages",
   "deadline",
 ]) {
   const began = performance.now();

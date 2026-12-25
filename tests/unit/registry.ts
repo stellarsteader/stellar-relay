@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { authClasses, endpoint } from "../../src/lib/api/endpoint";
+import { authClasses, endpoint, isHidden } from "../../src/lib/api/endpoint";
 import { endpoints, matchEndpoint } from "../../src/lib/api/endpoints";
 import { openApiDocument } from "../../src/lib/api/openapi";
 
@@ -28,9 +28,9 @@ for (const entry of endpoints) {
     [...entry.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(),
     `${address} parameters`,
   );
-  // Cron endpoints are not public, so the document leaves them out.
+  // Cron and admin endpoints are not public, so the document leaves them out.
   const documented = entry.method.toLowerCase() in (document.paths[entry.path] ?? {});
-  assert.equal(documented, entry.auth !== "cron", `${address} documented`);
+  assert.equal(documented, !isHidden(entry.auth), `${address} documented`);
   assert.ok(
     !documented || entry.response! in document.components.schemas,
     `${address} has an undocumented response`,
@@ -38,7 +38,7 @@ for (const entry of endpoints) {
   assert.ok(!(entry.method === "GET" && entry.input), `${address} reads a body on GET`);
   // No earlier entry answers for this one.
   assert.equal(
-    matchEndpoint(entry.path, entry.method, true).endpoint,
+    matchEndpoint(entry.path, entry.method, ["cron", "admin"]).endpoint,
     entry,
     `${address} is shadowed`,
   );
@@ -67,6 +67,14 @@ endpoint({
   },
 });
 
-assert.throws(() => matchEndpoint("/api/cron/cleanup", "GET"), { status: 404, code: "not_found" });
+const hidden = endpoints.filter((entry) => isHidden(entry.auth));
+assert.ok(new Set(hidden.map((entry) => entry.auth)).size === 2);
+for (const { path, method, auth } of hidden)
+  for (const seen of [[], [auth === "cron" ? "admin" : "cron"]] as const)
+    assert.throws(() => matchEndpoint(path, method, [...seen]), {
+      status: 404,
+      code: "not_found",
+      message: "Endpoint not found.",
+    });
 
 console.log(`Registry checks: ${endpoints.length} operations, 0 failed.`);

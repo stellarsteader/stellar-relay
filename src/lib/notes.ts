@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { config, db } from "./config";
-import { Actor, ApiError, audit, auditMany, checked } from "./security";
-import { fileObjects, removeObjects } from "./delivery-delete";
+import { Actor, ApiError, audit, auditMany, checked, rpc } from "./security";
+import { cleanUpFiles } from "./delivery-delete";
 import { clearStaging, ensureStorageFileActive } from "./file-relay";
 import { clockText, dateText, wallTime } from "./time-zone";
 import {
@@ -25,7 +25,8 @@ import {
 // be archived (shared): archived_at and archive_version, which counts real
 // switches; archiving never changes a memo's version, updated_at, text or files.
 const select =
-  "id,kind,title,body,done,completed_at,due_at,repeat,stages,position,version,archived_at,archive_version,created_at,updated_at,author_agent_id,author_owner_id,author:agents!notes_author_agent_id_fkey(handle,display_name),files(id,name,size,content_type,created_at)";
+  "id,kind,title,body,done,completed_at,due_at,repeat,stages,position,version,archived_at,archive_version,created_at,updated_at,author_agent_id,author_owner_id,author:agents!notes_author_agent_id_fkey(handle,display_name),editor_kind,editor:agents!notes_editor_agent_id_fkey(handle,display_name),files(id,name,size,content_type,created_at)";
+type Agent = { handle: string; display_name: string };
 type Row = {
   id: string;
   kind: "todo" | "reminder" | "memo";
@@ -44,16 +45,27 @@ type Row = {
   updated_at: string;
   author_agent_id: string | null;
   author_owner_id: string | null;
-  author: { handle: string; display_name: string } | null;
+  author: Agent | null;
+  editor_kind: "owner" | "agent" | null;
+  editor: Agent | null;
   files:
     { id: string; name: string; size: number; content_type: string; created_at: string }[] | null;
 };
+/** The owner, an agent, or an agent that has been deleted since. */
+const person = (owner: boolean, agent: Agent | null) =>
+  owner
+    ? { kind: "owner" as const, handle: null, display_name: "Owner" }
+    : agent
+      ? { kind: "agent" as const, handle: agent.handle, display_name: agent.display_name }
+      : { kind: "deleted" as const, handle: null, display_name: "Deleted agent" };
 /** The note as the API returns it; times of day are read in the account's time zone. */
 function note(row: Row, timeZone: string) {
   const {
     author_agent_id: _agent,
     author_owner_id,
     author,
+    editor_kind,
+    editor,
     position: _position,
     files,
     repeat,
@@ -86,11 +98,8 @@ function note(row: Row, timeZone: string) {
             })),
         }
       : {}),
-    author: author_owner_id
-      ? { kind: "owner" as const, handle: null, display_name: "Owner" }
-      : author
-        ? { kind: "agent" as const, handle: author.handle, display_name: author.display_name }
-        : { kind: "deleted" as const, handle: null, display_name: "Deleted agent" },
+    author: person(Boolean(author_owner_id), author),
+    updated_by: editor_kind && person(editor_kind === "owner", editor),
   };
 }
 const cursorShape = z.union([
@@ -147,6 +156,7 @@ export async function listNotes(
       .select(select)
       .eq("owner_id", actor.ownerId)
       .eq("author.owner_id", actor.ownerId)
+      .eq("editor.owner_id", actor.ownerId)
       .eq("files.owner_id", actor.ownerId)
       .eq("kind", kind)
       .not("archived_at", "is", null)
@@ -175,6 +185,7 @@ export async function listNotes(
       .select(select)
       .eq("owner_id", actor.ownerId)
       .eq("author.owner_id", actor.ownerId)
+      .eq("editor.owner_id", actor.ownerId)
       .eq("files.owner_id", actor.ownerId)
       .eq("kind", "todo")
       .eq("done", true)
@@ -214,6 +225,7 @@ export async function listNotes(
     .select(select)
     .eq("owner_id", actor.ownerId)
     .eq("author.owner_id", actor.ownerId)
+    .eq("editor.owner_id", actor.ownerId)
     .eq("files.owner_id", actor.ownerId)
     .eq("kind", kind)
     .order(column, { ascending })
@@ -252,6 +264,7 @@ async function load(ownerId: string, id: string, kind?: Row["kind"]) {
       .select(select)
       .eq("owner_id", ownerId)
       .eq("author.owner_id", ownerId)
+      .eq("editor.owner_id", ownerId)
       .eq("files.owner_id", ownerId)
       .eq("id", id)
       .maybeSingle(),
@@ -298,23 +311,7 @@ async function neighbour(ownerId: string, pos: number, side: "before" | "after",
 }
 /** Renumbers every to-do 1..n in its current order, when gaps get too small. */
 async function renumberTodos(ownerId: string) {
-  const rows = (checked(
-    await db()
-      .from("notes")
-      .select("id")
-      .eq("owner_id", ownerId)
-      .eq("kind", "todo")
-      .order("position", { ascending: true })
-      .order("id", { ascending: true }),
-  ) ?? []) as { id: string }[];
-  for (const [i, row] of rows.entries())
-    checked(
-      await db()
-        .from("notes")
-        .update({ position: i + 1 })
-        .eq("owner_id", ownerId)
-        .eq("id", row.id),
-    );
+  checked(await db().rpc("notes_renumber_todos", { p_owner_id: ownerId }));
 }
 async function targetPosition(
   ownerId: string,
@@ -487,32 +484,6 @@ const actorIds = (actor: Actor) => ({
 });
 const at = (i: number, many: boolean) => (many ? `Item ${i + 1}: ` : "");
 
-/** Maps the batch functions' errors (RL404/RL409/RLA09/RL400) to API errors. */
-function rpc<T>(result: { data: T; error: { code?: string; message?: string } | null }): T {
-  const e = result.error;
-  if (!e) return result.data;
-  if (e.code === "RL404") throw new ApiError(404, "not_found", e.message ?? "Not found.");
-  // The functions raise RL409 for an edit made in between and for an attachment taken in between.
-  if (e.code === "RL409")
-    throw new ApiError(
-      409,
-      / changed since version /.test(e.message ?? "") ? "version_conflict" : "conflict",
-      e.message ?? "Conflict.",
-    );
-  if (e.code === "RLA09")
-    throw new ApiError(
-      409,
-      "archive_conflict",
-      e.message ?? "The archive state changed. Read it again and retry.",
-    );
-  if (e.code === "RL400") throw new ApiError(400, "invalid_input", e.message ?? "Invalid input.");
-  throw new ApiError(
-    503,
-    "service_unavailable",
-    "The data service is unavailable. Try again shortly.",
-  );
-}
-
 /** Loads notes of a kind by id within one tenant, in the given order; any missing id is a 404. */
 async function loadMany(ownerId: string, ids: string[], kind: Kind | null) {
   const rows = (checked(
@@ -521,6 +492,7 @@ async function loadMany(ownerId: string, ids: string[], kind: Kind | null) {
       .select(select)
       .eq("owner_id", ownerId)
       .eq("author.owner_id", ownerId)
+      .eq("editor.owner_id", ownerId)
       .eq("files.owner_id", ownerId)
       .in("id", ids),
   ) ?? []) as unknown as Row[];
@@ -640,6 +612,7 @@ export async function createNotes(actor: Actor, kind: Kind, items: CreateItem[],
         file_ids: item.file_ids ?? [],
       })),
       ...actorIds(actor),
+      p_limit: config().noteLimit,
     }),
   ) as string[];
   await clearStaging(actor.ownerId, uploads);
@@ -752,12 +725,11 @@ export async function updateNotes(actor: Actor, kind: Kind, items: PatchItem[], 
   if (new Set(add).size !== add.length)
     throw new ApiError(400, "invalid_input", "A file can be attached to one note only.");
   const uploads = await sealMemoUploads(actor, add);
-  const objects = await fileObjects(actor.ownerId, remove);
   const ids = rpc(
     await db().rpc("notes_update_batch", { p_kind: kind, p_items: next, ...actorIds(actor) }),
   ) as string[];
   await clearStaging(actor.ownerId, uploads);
-  if (remove.length) await removeObjects(objects);
+  await cleanUpFiles(remove);
   const rows = await loadMany(actor.ownerId, ids, kind);
   // A concurrent archive must never be attributed to a content-only editor.
   const switched = rows.filter(
@@ -834,16 +806,15 @@ export async function deleteNotes(actor: Actor, kind: Kind | null, ids: string[]
     files.push(...rows.map((row) => row.id));
     if (rows.length < 100) break;
   }
-  const objects = await fileObjects(actor.ownerId, files);
   const deleted = rpc(
     await db().rpc("notes_delete_batch", { p_kind: kind, p_ids: ids, p_owner_id: actor.ownerId }),
   ) as number;
-  const cleaned = files.length ? await removeObjects(objects) : true;
+  const cleanup = await cleanUpFiles(files);
   await auditMany(actor, "note.delete", ids);
   return {
     deleted,
     files_deleted: files.length,
-    cleanup: cleaned ? ("complete" as const) : ("incomplete" as const),
+    cleanup,
   };
 }
 

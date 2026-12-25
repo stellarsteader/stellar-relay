@@ -9,39 +9,50 @@ export function batches<T>(items: T[]) {
   return out;
 }
 
-/** Every Storage object a file may have, after checking the file's owner. */
-export async function fileObjects(ownerId: string, fileIds: string[]) {
-  const objects: string[] = [];
-  for (const ids of batches(fileIds)) {
-    const files =
-      checked(
-        await db().from("files").select("id,object_path").eq("owner_id", ownerId).in("id", ids),
-      ) ?? [];
-    for (const file of files)
-      objects.push(file.object_path, `pending/${file.id}`, `sealed/${file.id}`);
-    for (let start = 0; ; start += BATCH) {
-      const chunks =
-        checked(
-          await db()
-            .from("file_upload_chunks")
-            .select("object_path")
-            .eq("owner_id", ownerId)
-            .in("file_id", ids)
-            .order("object_path")
-            .range(start, start + BATCH - 1),
-        ) ?? [];
-      for (const chunk of chunks) objects.push(chunk.object_path);
-      if (chunks.length < BATCH) break;
-    }
-  }
-  return [...new Set(objects)];
-}
-/** Removes Storage objects; reports false if any batch failed (rows are already gone). */
+/** Removes Storage objects; reports false if any batch failed. */
 export async function removeObjects(objects: string[]) {
   let removed = true;
   const storage = db().storage.from(config().bucket);
   for (const paths of batches(objects)) if ((await storage.remove(paths)).error) removed = false;
   return removed;
+}
+
+/**
+ * Deletes from Storage the objects of deleted files, which the database recorded
+ * when it deleted their rows: of these files, or of all. What fails stays
+ * recorded, and each run tries it once.
+ */
+export async function removeDeletedObjects(fileIds: string[] | null, deadline = Infinity) {
+  const started = new Date().toISOString();
+  let removed = 0,
+    complete = true;
+  for (;;) {
+    const names = checked(
+      await db().rpc("due_storage_deletions", {
+        p_files: fileIds,
+        p_before: started,
+        p_limit: BATCH,
+      }),
+    ) as string[];
+    if (!names.length) return { removed, complete };
+    if (Date.now() >= deadline) return { removed, complete: false };
+    const gone = await removeObjects(names);
+    checked(
+      await db().rpc("settle_storage_deletions", {
+        p_names: names,
+        p_removed: gone,
+        p_tried_at: started,
+      }),
+    );
+    if (gone) removed += names.length;
+    else complete = false;
+  }
+}
+/** The same for files a request just deleted. That is done either way; the daily cleanup retries what fails here. */
+export async function cleanUpFiles(fileIds: string[]): Promise<"complete" | "incomplete"> {
+  if (!fileIds.length) return "complete";
+  const { complete } = await removeDeletedObjects(fileIds).catch(() => ({ complete: false }));
+  return complete ? "complete" : "incomplete";
 }
 
 export async function removeDeliveries(
@@ -73,8 +84,6 @@ export async function removeDeliveries(
   }
   const fileIds = [...files];
 
-  const objects = await fileObjects(ownerId, fileIds);
-
   for (const ids of batches(deliveryIds)) {
     checked(await db().from("shares").delete().eq("owner_id", ownerId).in("delivery_id", ids));
     checked(
@@ -93,6 +102,5 @@ export async function removeDeliveries(
       ) ?? []
     ).length;
 
-  const storageRemoved = await removeObjects(objects);
-  return { deliveries: deleted, files: fileIds.length, storageRemoved };
+  return { deliveries: deleted, files: fileIds.length, cleanup: await cleanUpFiles(fileIds) };
 }

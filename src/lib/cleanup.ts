@@ -1,6 +1,6 @@
 import "server-only";
 import { config, db } from "./config";
-import { batches, removeObjects } from "./delivery-delete";
+import { batches, removeDeletedObjects, removeObjects } from "./delivery-delete";
 import { ApiError, checked } from "./security";
 
 const BATCH = 100,
@@ -78,13 +78,11 @@ async function removeStagingLeftovers(deadline: number) {
 }
 
 async function purgeExpiredRows(deadline: number) {
-  const total = { sessions: 0, rate_limits: 0, delivery_keys: 0 };
+  const total = { sessions: 0, rate_limits: 0, delivery_keys: 0, known_networks: 0 };
   while (Date.now() < deadline) {
     const row = checked(await db().rpc("purge_expired", { p_limit: ROWS }))[0] as typeof total;
-    for (const kind of ["sessions", "rate_limits", "delivery_keys"] as const)
-      total[kind] += row[kind];
-    if (Math.max(row.sessions, row.rate_limits, row.delivery_keys) < ROWS)
-      return { ...total, more: false };
+    for (const kind of Object.keys(total) as (keyof typeof total)[]) total[kind] += row[kind];
+    if (Math.max(...Object.values(row)) < ROWS) return { ...total, more: false };
   }
   return { ...total, more: true };
 }
@@ -94,12 +92,15 @@ export async function runCleanup(deadline = Date.now() + 45_000) {
   const rows = await purgeExpiredRows(deadline);
   const uploads = await removeExpiredUploads(deadline);
   const staging = await removeStagingLeftovers(deadline);
+  const deletions = await removeDeletedObjects(null, deadline);
   return {
     expired_uploads: uploads.removed,
     staged_files: staging.files,
+    deleted_objects: deletions.removed,
     expired_sessions: rows.sessions,
     expired_rate_limits: rows.rate_limits,
     expired_delivery_keys: rows.delivery_keys,
-    more: rows.more || uploads.more || staging.more,
+    expired_known_networks: rows.known_networks,
+    more: rows.more || uploads.more || staging.more || !deletions.complete,
   };
 }

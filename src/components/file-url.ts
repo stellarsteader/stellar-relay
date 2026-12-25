@@ -1,4 +1,5 @@
 import type { FileInfo } from "./ui";
+import { visibleName } from "@/lib/file-name";
 
 /** Raster images only: SVG can carry scripts, so it stays a plain download. */
 export const isImage = (f: FileInfo) =>
@@ -51,7 +52,7 @@ export async function downloadFile(file: FileInfo, shareToken?: string) {
   }
   const link = document.createElement("a");
   link.href = await fileUrl(file, shareToken, false);
-  link.download = file.name;
+  link.download = visibleName(file.name);
   document.body.appendChild(link);
   link.click();
   link.remove();

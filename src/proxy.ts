@@ -1,15 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { contentSecurityPolicy } from "@/lib/content-security-policy";
+import { isMarked } from "@/lib/admin-mark";
+import { legacyRedirect } from "@/lib/legacy-host";
 
 // Agents read this site as text. A non-browser request gets the agent guide at
 // the entry pages and the JSON API behind any app page link (query string kept).
 // /api paths are not touched. Only browsers without a session are redirected.
-const LEGACY_HOSTS = new Set(["relay.stellarsteader.com", "www.relay.stellarsteader.com"]);
-const CANONICAL_ORIGIN = "https://stellarrelay.app";
-
 const GUIDE_PAGES = new Set(["/", "/agent", "/login", "/share"]);
 const NOTE_PAGES = new Set(["/todos", "/reminders", "/memos"]);
 const APP_PAGES =
   /^\/(inbox|todos|reminders|memos|agents|shares|access|account|deliveries(\/.*)?)?$/;
+const ADMIN_PAGE = "/admin";
 const DELIVERY = /^\/deliveries\/([0-9a-fA-F-]{36})$/;
 
 function wantsText(request: NextRequest) {
@@ -18,30 +19,47 @@ function wantsText(request: NextRequest) {
   // so they always get text or JSON and are never redirected.
   return !request.headers.has("sec-fetch-dest");
 }
-function rewrite(request: NextRequest, pathname: string) {
+function rewrite(request: NextRequest, pathname: string, headers: Headers) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
-  const response = NextResponse.rewrite(url);
+  const response = NextResponse.rewrite(url, { request: { headers } });
   response.headers.set("Vary", "Accept");
   return response;
 }
 
-export function proxy(request: NextRequest) {
-  const host = request.headers.get("host")?.split(":")[0]?.toLowerCase();
-  if (host && LEGACY_HOSTS.has(host)) {
-    const url = new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, CANONICAL_ORIGIN);
-    return NextResponse.redirect(url, 308);
+/** Every page is rendered for one request, with a nonce that Next.js reads from this header and puts on its scripts. */
+export async function proxy(request: NextRequest) {
+  const policy = contentSecurityPolicy(
+    Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64"),
+  );
+  const headers = new Headers(request.headers);
+  headers.set("Content-Security-Policy", policy);
+  const response = await answer(request, headers);
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
+/** `headers` replace the request's own for whatever handles it next. */
+async function answer(request: NextRequest, headers: Headers) {
+  const { pathname, search } = request.nextUrl;
+  const moved = legacyRedirect(request.headers.get("host"), pathname, search);
+  if (moved) return NextResponse.redirect(moved, 308);
+  const session = request.cookies.get("relay_session")?.value;
+  // No page has this address, so everyone else gets the usual answer for one that does not exist.
+  if (pathname === ADMIN_PAGE && isMarked(session)) {
+    const { adminFromSession } = await import("@/lib/admin");
+    if (await adminFromSession(session))
+      return NextResponse.redirect(new URL("/account?view=admin", request.url), 307);
   }
-  const { pathname } = request.nextUrl;
   if (wantsText(request)) {
-    if (GUIDE_PAGES.has(pathname)) return rewrite(request, "/agent.md");
+    if (GUIDE_PAGES.has(pathname)) return rewrite(request, "/agent.md", headers);
     if (pathname === "/deliveries" || pathname === "/inbox")
-      return rewrite(request, "/api/v1/deliveries");
-    if (NOTE_PAGES.has(pathname)) return rewrite(request, `/api/v1${pathname}`);
-    if (pathname === "/shares") return rewrite(request, "/api/v1/shares");
+      return rewrite(request, "/api/v1/deliveries", headers);
+    if (NOTE_PAGES.has(pathname)) return rewrite(request, `/api/v1${pathname}`, headers);
+    if (pathname === "/shares") return rewrite(request, "/api/v1/shares", headers);
     const delivery = DELIVERY.exec(pathname);
-    if (delivery) return rewrite(request, `/api/v1/deliveries/${delivery[1]}`);
-    return NextResponse.next();
+    if (delivery) return rewrite(request, `/api/v1/deliveries/${delivery[1]}`, headers);
+    return NextResponse.next({ request: { headers } });
   }
   // The delivery list used to live at /inbox; keep old browser links working.
   if (pathname === "/inbox") {
@@ -55,9 +73,9 @@ export function proxy(request: NextRequest) {
     response.headers.set("Vary", "Accept");
     return response;
   }
-  return NextResponse.next();
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
-  matcher: ["/((?!api/|_next/|.*\\.[a-zA-Z0-9]+$).*)"],
+  matcher: ["/((?!api/|_next/static/|_next/image).*)"],
 };

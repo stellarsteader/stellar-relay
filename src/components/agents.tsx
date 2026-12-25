@@ -58,13 +58,13 @@ function AgentCard({
       setBusy(false);
     }
   }
-  async function toggle() {
+  async function change(input: { active?: boolean; can_share?: boolean }) {
     setBusy(true);
     setFailure("");
     try {
       await api(`/api/owner/agents/${agent.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ active: !agent.active }),
+        body: JSON.stringify(input),
       });
       onChange();
     } catch (e) {
@@ -111,12 +111,29 @@ function AgentCard({
           </div>
         </div>
         <div className="actions">
-          <button className="secondary small" disabled={busy} onClick={toggle}>
-            {agent.active ? "Deactivate agent" : "Reactivate agent"}
-          </button>
-          <button className="danger small" disabled={busy} onClick={remove}>
-            Delete agent
-          </button>
+          <label className="due-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={`Let @${agent.handle} create share links`}
+              checked={agent.can_share}
+              disabled={busy}
+              onChange={(e) => change({ can_share: e.target.checked })}
+            />
+            <span>Share links</span>
+          </label>
+          <div className="actions">
+            <button
+              className="secondary small"
+              disabled={busy}
+              onClick={() => change({ active: !agent.active })}
+            >
+              {agent.active ? "Deactivate agent" : "Reactivate agent"}
+            </button>
+            <button className="danger small" disabled={busy} onClick={remove}>
+              Delete agent
+            </button>
+          </div>
         </div>
       </div>
       <ErrorNotice message={failure || error} />
@@ -331,9 +348,10 @@ export default function Agents() {
             </button>
           </form>
           <p className="help">
-            An inactive agent cannot use its existing tokens or receive new deliveries. Reactivation
-            restores unrevoked tokens; revoke a token to disable it permanently. Deleting an agent
-            removes it with its deliveries and files for good.
+            With share links off, an agent cannot create new ones; those it already made keep
+            working. An inactive agent cannot use its existing tokens or receive new deliveries.
+            Reactivation restores unrevoked tokens; revoke a token to disable it permanently.
+            Deleting an agent removes it with its deliveries and files for good.
           </p>
         </aside>
       </div>

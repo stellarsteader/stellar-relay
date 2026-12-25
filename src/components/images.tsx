@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./icon";
 import { downloadFile, fileUrl } from "./file-url";
 import { size, type FileInfo } from "./ui";
+import { visibleName } from "@/lib/file-name";
 
 function useFileUrl(file: FileInfo, shareToken?: string, localUrl?: string) {
   const [state, setState] = useState<{ id?: string; url?: string; failed?: boolean }>({});
@@ -51,8 +52,8 @@ function Thumb({
     <button
       type="button"
       className={`image-thumb${url && !broken ? "" : " loading"}`}
-      aria-label={`View ${file.name}`}
-      title={file.name}
+      aria-label={`View ${visibleName(file.name)}`}
+      title={visibleName(file.name)}
       disabled={broken}
       onClick={(e) => onOpen(e.currentTarget)}
     >
@@ -67,7 +68,7 @@ function Thumb({
         type="button"
         className="image-thumb-remove"
         disabled={disabled}
-        aria-label={`Remove ${file.name}`}
+        aria-label={`Remove ${visibleName(file.name)}`}
         title="Remove"
         onClick={() => onRemove(file.id)}
       >
@@ -81,7 +82,7 @@ function Thumb({
               type="button"
               className="secondary small"
               disabled={disabled}
-              aria-label={`Retry upload of ${file.name}`}
+              aria-label={`Retry upload of ${visibleName(file.name)}`}
               onClick={() => onRetry(file.id)}
             >
               Retry
@@ -395,7 +396,7 @@ function Viewer({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={file.name}
+      aria-label={visibleName(file.name)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -404,13 +405,13 @@ function Viewer({
     >
       <div className="viewer-bar">
         <span>
-          {file.name}
+          {visibleName(file.name)}
           <small>{size(file.size)}</small>
         </span>
         <button
           type="button"
           className="icon-action"
-          aria-label={`Download ${file.name}`}
+          aria-label={`Download ${visibleName(file.name)}`}
           title="Download"
           onClick={() => {
             downloadFile(file, shareToken).catch(() => undefined);
@@ -434,7 +435,7 @@ function Viewer({
             ref={img}
             key={file.id}
             src={url}
-            alt={file.name}
+            alt={visibleName(file.name)}
             draggable={false}
             className={view.s > 1 ? "zoomed" : undefined}
             style={{

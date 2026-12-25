@@ -771,14 +771,33 @@ input::file-selector-button {
 .account-zone > button {
   min-height: 46px;
 }
-.account-zone + .form-status {
+:is(.account-zone, .confirm-controls) + .form-status {
   block-size: 1lh;
   margin-top: 8px;
 }
 @media (max-width: 720px) {
-  .account-zone + .form-status {
+  :is(.account-zone, .confirm-controls) + .form-status {
     block-size: 2lh;
   }
+}
+/* A form confirmed with the password: one line of controls of one height, centred on the password box. */
+.confirm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.confirm-controls > .due-toggle {
+  min-height: 46px;
+  /* 24px to the password: the switch is what changes, the password only confirms it. */
+  margin-right: 16px;
+}
+.confirm-controls > .password-field {
+  flex: 1;
+  max-width: 320px;
+}
+.confirm-controls > button {
+  min-height: 46px;
 }
 .account-password-help {
   color: var(--muted);
@@ -1010,6 +1029,10 @@ input::file-selector-button {
 .agent-heading h2 {
   font-size: 18px;
   font-weight: 550;
+}
+/* A long name wraps before the controls do. */
+.agent-heading .actions {
+  flex-shrink: 0;
 }
 .agent-identity {
   min-width: 0;
@@ -1549,6 +1572,19 @@ textarea.short {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+/* Two names and a time stay on one line; long names are cut, the time never is. */
+.note-edited {
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.note-edited > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .note-row .notice {
   margin: 10px 0 0;
@@ -2355,6 +2391,23 @@ button.image-thumb-remove {
   accent-color: var(--accent);
   border-radius: 4px;
 }
+/* As high as Turnstile's widget, which covers the text when the visitor has to
+   act. The widget needs 300px, more than the form has on the narrowest screens. */
+.captcha {
+  display: grid;
+  height: 65px;
+  margin-inline: min(0px, (100% - 300px) / 2);
+}
+.captcha > * {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+.captcha p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
 .login form > :is(button, .login-submit) {
   width: 100%;
   margin-top: 5px;
@@ -2476,6 +2529,32 @@ tbody tr:last-child td {
 }
 .log-when {
   color: var(--muted);
+}
+.usage-table .log-row {
+  grid-template-columns: minmax(0, 1fr) 116px 116px 118px 52px 62px 44px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-table .log-row > span:not(.usage-name) {
+  white-space: nowrap;
+}
+.usage-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.usage-name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The tag is taller than the line; it must not make its row taller than the others. */
+.usage-name .tag {
+  margin-block: -4px;
+}
+.usage-table .unit {
+  display: none;
 }
 .log-actor {
   display: flex;
@@ -2663,6 +2742,9 @@ hr {
   }
   .agent-heading {
     flex-wrap: wrap;
+  }
+  .agent-heading .actions {
+    flex-shrink: 1;
   }
   .delivery-list-heading,
   .delivery-list-row {
@@ -3292,6 +3374,28 @@ hr {
     column-gap: 10px;
     row-gap: 3px;
     padding: 12px var(--pad-x);
+  }
+  /* The email on a line of its own, then the figures, each with its name. */
+  .usage-table .log-row:not(.log-head) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .usage-table .usage-name {
+    flex: 0 0 100%;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 550;
+  }
+  .usage-table .unit {
+    display: inline;
+  }
+  .confirm-controls > .due-toggle {
+    flex: 0 0 100%;
+    min-height: 0;
+    margin: 0 0 8px;
   }
   .log-action {
     grid-area: action;

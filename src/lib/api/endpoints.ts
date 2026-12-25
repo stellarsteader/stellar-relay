@@ -1,5 +1,6 @@
-import type { Endpoint } from "./endpoint";
+import { isHidden, type Endpoint, type HiddenClass } from "./endpoint";
 import { ApiError } from "./errors";
+import { adminEndpoints } from "./handlers/admin";
 import { cronEndpoints } from "./handlers/cron";
 import { deliveryEndpoints } from "./handlers/deliveries";
 import { discoveryEndpoints } from "./handlers/discovery";
@@ -29,6 +30,7 @@ export const endpoints: Endpoint[] = [
   ...accessEventEndpoints,
   ...ownerCleanupEndpoints,
   ...cronEndpoints,
+  ...adminEndpoints,
 ];
 
 /** The parts of the path that stand in the template's {name} places. */
@@ -43,10 +45,10 @@ function pathParams(template: string, path: string) {
   );
 }
 
-/** `cron` says whether the caller may see the cron endpoints; to others they are unknown addresses. */
-export function matchEndpoint(path: string, method: string, cron = false) {
+/** `admitted` names the hidden classes the caller may see; the others' endpoints are unknown addresses to them. */
+export function matchEndpoint(path: string, method: string, admitted: HiddenClass[] = []) {
   const candidates = endpoints.filter((endpoint) => {
-    if (endpoint.auth === "cron" && !cron) return false;
+    if (isHidden(endpoint.auth) && !admitted.includes(endpoint.auth)) return false;
     const template = endpoint.path.split("/");
     const actual = path.split("/");
     return (

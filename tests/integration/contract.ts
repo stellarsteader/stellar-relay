@@ -369,8 +369,13 @@ try {
   for (const [item, label] of [
     [share, "delivery"],
     [fileShare, "file"],
-  ])
-    await call("GET", "/api/v1/shared", `Share ${item.share_token}`, { label });
+  ]) {
+    const shown = await call("GET", "/api/v1/shared", `Share ${item.share_token}`, { label });
+    ok(
+      ![ownerId, sender.id, delivery.id].some((hidden) => JSON.stringify(shown).includes(hidden!)),
+      `a ${label} link does not reveal the account's, an agent's or the delivery's id`,
+    );
+  }
   await call("POST", "/api/v1/shares/{id}/revoke", token, { params: { id: share.id } });
   ok((await call("GET", "/api/v1/shares", token)).data.length === 2, "both shares listed");
   await call("GET", "/api/v1/shared", `Share ${share.share_token}`, {
@@ -411,9 +416,13 @@ try {
   await call("POST", "/api/owner/tokens/{id}/revoke", cookie, { params: { id: issued.id } });
   await call("PATCH", "/api/owner/agents/{id}", cookie, {
     params: { id: sender.id },
-    body: { active: false },
+    body: { active: false, can_share: false },
   });
   await call("DELETE", "/api/owner/agents/{id}", cookie, { params: { id: sender.id } });
+  const revoked = await call("POST", "/api/owner/account/revoke-all", cookie, {
+    body: { current_password: owner.password },
+  });
+  ok(revoked.data.sessions === 0, "revoking all access keeps the session that asked");
   await call("POST", "/api/auth/logout", cookie);
   console.log(`Completed ${count()} checks. Sensitive output suppressed.`);
 } catch (error) {

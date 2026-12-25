@@ -53,6 +53,7 @@ import { Icon } from "./icon";
 import { SelectBox, confirmAndDelete, useSelection } from "./selection";
 import { LinkedText } from "./linked-text";
 import { MemoToast, useMemoPage, type ArchiveChange } from "./memo-archive";
+import { visibleName } from "@/lib/file-name";
 import { clockText, dayNumber, instant, pad, wallTime } from "@/lib/time-zone";
 import { findLinks, titleLinks, withoutLeadingTitle } from "@/lib/linkify";
 
@@ -63,6 +64,7 @@ const notesPath: Record<NoteKind, string> = {
   reminder: "/api/v1/reminders",
   memo: "/api/v1/memos",
 };
+type Person = { kind: "owner" | "agent" | "deleted"; handle: string | null; display_name: string };
 type Note = {
   id: string;
   kind: NoteKind;
@@ -73,13 +75,17 @@ type Note = {
   version: number;
   created_at: string;
   updated_at: string;
-  author: { kind: "owner" | "agent" | "deleted"; handle: string | null; display_name: string };
-  files?: NoteFile[];
+  author: Person;
+  /** Who last changed its content; null when nobody has, or it is not known. */
+  updated_by: Person | null;
+  files?: FileInfo[];
   repeat?: Repeat | null;
   before_due?: Stage[] | null;
   /** Server-written description of the reminder's rules. */
   summary?: string | null;
 };
+const personName = (person: Person) =>
+  person.kind === "agent" ? `@${person.handle}` : person.display_name;
 /** The entered When time, or null while it is incomplete. */
 function dueInstant(due: Due, timeZone: string) {
   const at = dueTo(due, timeZone);
@@ -102,10 +108,8 @@ function reminderRules(
     before_due: stages.length && stepsAllowed(draft) ? stages : null,
   };
 }
-type NoteFile = { id: string; name: string; size: number; content_type: string };
 const MAX_NOTE_FILES = 10,
   MAX_FILE_BYTES = 50_000_000;
-const asFileInfo = (f: NoteFile): FileInfo => ({ ...f, delivery_id: "" });
 
 /**
  * A memo's files while writing or editing it: attached files (images shown
@@ -121,7 +125,7 @@ function MemoFiles({
   onUnpick,
   disabled,
 }: {
-  attached: NoteFile[];
+  attached: FileInfo[];
   removed: Set<string>;
   onRemove: (id: string) => void;
   picked: File[];
@@ -167,14 +171,14 @@ function MemoFiles({
         <div className="selected-file" key={f.id}>
           <Icon name="file" size={18} />
           <span>
-            {f.name}
+            {visibleName(f.name)}
             <small>{size(f.size)}</small>
           </span>
           <button
             type="button"
             className="icon-button"
             disabled={disabled}
-            aria-label={`Remove ${f.name}`}
+            aria-label={`Remove ${visibleName(f.name)}`}
             title="Remove"
             onClick={() => onRemove(f.id)}
           >
@@ -349,7 +353,6 @@ function usePastedImages(
         name: source.name,
         size: source.size,
         content_type: source.type,
-        delivery_id: "",
       };
       void upload({ preview, source, localUrl: URL.createObjectURL(source) });
     }
@@ -808,13 +811,10 @@ const NoteRow = memo(function NoteRow({
   const canPasteImages = note.kind === "todo" || note.kind === "memo";
   const pasted = usePastedImages(note.kind, files.length - removed.size + picked.length, setError);
   const keptImages = useMemo(
-    () => files.filter((f) => !removed.has(f.id) && isImage(asFileInfo(f))).map(asFileInfo),
+    () => files.filter((f) => !removed.has(f.id) && isImage(f)),
     [files, removed],
   );
-  const rowImages = useMemo(
-    () => files.filter((f) => isImage(asFileInfo(f))).map(asFileInfo),
-    [files],
-  );
+  const rowImages = useMemo(() => files.filter((f) => isImage(f)), [files]);
   const editImages = useMemo(() => [...keptImages, ...pasted.items], [keptImages, pasted.items]);
   // Saved text is shown with its web addresses linked. A reminder's body drops
   // its repeated title, unless that cut would split an address.
@@ -879,7 +879,8 @@ const NoteRow = memo(function NoteRow({
       setBusy(false);
     }
   }
-  const author = note.author.kind === "agent" ? `@${note.author.handle}` : note.author.display_name;
+  const author = personName(note.author);
+  const editor = note.updated_by && personName(note.updated_by);
   const shownBody = shown.body;
   const disabled = busy || archive?.disabled;
   const moveLabel = archive?.archivedAt ? "Restore" : "Archive";
@@ -1081,11 +1082,21 @@ const NoteRow = memo(function NoteRow({
         <div className="row-meta">
           {dueLabel(note, timeZone)}
           <span className="note-attribution">
-            <span>{author}</span>
-            <span>
-              {note.updated_at === note.created_at ? "added" : "updated"}{" "}
-              <When value={note.updated_at} timeZone={timeZone} />
-            </span>
+            {editor && editor !== author ? (
+              <span className="note-edited" title={`${author}, edited by ${editor}`}>
+                <span>{author}</span>
+                <span>edited by {editor}</span>
+                <When value={note.updated_at} timeZone={timeZone} />
+              </span>
+            ) : (
+              <>
+                <span>{author}</span>
+                <span>
+                  {note.updated_at === note.created_at ? "added" : "updated"}{" "}
+                  <When value={note.updated_at} timeZone={timeZone} />
+                </span>
+              </>
+            )}
             {archive?.archivedAt && (
               <span>
                 Archived <When value={archive.archivedAt} timeZone={timeZone} />

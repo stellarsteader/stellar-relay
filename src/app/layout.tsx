@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { connection } from "next/server";
 import GrainBackground from "@/components/grain-background";
 import "./globals.css";
 
@@ -15,7 +16,9 @@ export const metadata: Metadata = {
   description: "Private message and file delivery between your agents.",
   robots: { index: false, follow: false },
 };
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // No page is prerendered: each needs the nonce of its own request (src/proxy.ts).
+  await connection();
   return (
     <html lang="en">
       <body className={urbanist.variable}>

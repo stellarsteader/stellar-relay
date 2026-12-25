@@ -1,3 +1,4 @@
+import { adminCaller, type Admin } from "@/lib/admin";
 import { serverTiming, withTiming } from "@/lib/timing";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -11,6 +12,7 @@ import { sharedCredential, type Share } from "@/lib/deliveries";
 import {
   ApiError,
   authenticate,
+  countRequest,
   cronAuthorized,
   csrf,
   memoryRate,
@@ -30,6 +32,7 @@ async function resolveCaller(
   request: NextRequest,
   endpoint: Endpoint,
   parts: string[],
+  admin: Admin | null,
 ): Promise<Caller> {
   if (endpoint.auth !== "public" && configurationStatus() !== "present")
     throw new ApiError(
@@ -81,6 +84,16 @@ async function resolveCaller(
       // matchEndpoint has already checked the secret.
       await rate(`cron:${endpoint.id}`, 10);
       return {};
+    case "admin":
+      // matchEndpoint shows these to an admin only.
+      await countRequest(admin!);
+      if (!admin!.openFor && !endpoint.beforePassword)
+        throw new ApiError(
+          403,
+          "admin_password_required",
+          "Enter your password again to open the admin area.",
+        );
+      return { actor: admin! };
   }
 }
 
@@ -161,11 +174,11 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   try {
     memoryRate(`ingress:${networkKey(request)}`, 300, 60);
     const parts = (await context.params).path;
-    const { endpoint, allowed, params } = matchEndpoint(
-      `/api/${parts.join("/")}`,
-      request.method,
-      cronAuthorized(request),
-    );
+    const admin = parts[0] === "admin" ? await adminCaller(request) : null;
+    const { endpoint, allowed, params } = matchEndpoint(`/api/${parts.join("/")}`, request.method, [
+      ...(cronAuthorized(request) ? ["cron" as const] : []),
+      ...(admin ? ["admin" as const] : []),
+    ]);
     if (request.method === "OPTIONS")
       return {
         admitted,
@@ -174,7 +187,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
           requestId,
         ),
       };
-    const caller = await resolveCaller(request, endpoint, parts);
+    const caller = await resolveCaller(request, endpoint, parts, admin);
     admitted = Boolean(caller.actor || caller.share);
     const response = await run(request, endpoint, caller, params);
     return {

@@ -26,6 +26,15 @@ function ownerLimit(name: string, fallback: number) {
   return limit;
 }
 
+/** The accounts ADMIN_USER_IDS lists. One entry that is not a UUID leaves nobody an admin. */
+function adminIds() {
+  const ids = (process.env.ADMIN_USER_IDS ?? "")
+    .split(",")
+    .map((id) => id.trim().toLowerCase())
+    .filter(Boolean);
+  return ids.every((id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) ? ids : [];
+}
+
 /** The exact origin of this copy of Relay, from APP_URL. */
 function appOrigin() {
   const { APP_URL } = process.env;
@@ -68,6 +77,12 @@ export function config() {
     bucket: process.env.STORAGE_BUCKET || "relay-private",
     storageLimit: ownerLimit("OWNER_STORAGE_LIMIT_BYTES", 2_000_000_000),
     agentLimit: ownerLimit("OWNER_AGENT_LIMIT", 30),
+    noteLimit: ownerLimit("OWNER_NOTE_LIMIT", 5000),
+    tokenLimit: ownerLimit("AGENT_TOKEN_LIMIT", 10),
+    ownerRequests: ownerLimit("OWNER_REQUESTS_PER_MINUTE", 1200),
+    signupHourlyLimit: ownerLimit("SIGNUP_HOURLY_LIMIT", 200),
+    signupDisabled: process.env.SIGNUP_DISABLED === "1",
+    adminIds: adminIds(),
     // Too short counts as unset: the cron endpoint then does not exist.
     cronSecret: (process.env.CRON_SECRET ?? "").length >= 32 ? process.env.CRON_SECRET! : null,
   };

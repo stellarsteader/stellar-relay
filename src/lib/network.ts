@@ -11,20 +11,24 @@ function ipv6Groups(address: string) {
   return [...head, ...zeros, ...(tail ?? [])].map((group) => parseInt(group, 16));
 }
 
-/**
- * The network a client address belongs to: an IPv4 address itself, or the /64
- * of an IPv6 address, since one client can use any address of its /64. Accepts
- * brackets, a port and a zone id; null when it is not an address.
- */
-export function networkPrefix(raw: string | null | undefined): string | null {
+/** The bare address in a header entry, which may have brackets, a port and a zone id; null when it is not an address. */
+function bareAddress(raw: string | null | undefined): string | null {
   const text = raw?.trim();
   if (!text || text.length > 64) return null;
   const address =
     /^\[([^\]]+)\](?::\d{1,5})?$/.exec(text)?.[1] ?? text.replace(/^([\d.]+):\d{1,5}$/, "$1");
-  const version = isIP(address);
-  if (version === 4) return address;
-  if (version !== 6) return null;
-  const groups = ipv6Groups(address.split("%")[0]);
+  return isIP(address) ? address.split("%")[0] : null;
+}
+
+/**
+ * The network a client address belongs to: an IPv4 address itself, or the /64
+ * of an IPv6 address, since one client can use any address of its /64. Null
+ * when it is not an address.
+ */
+export function networkPrefix(raw: string | null | undefined): string | null {
+  const address = bareAddress(raw);
+  if (!address || isIP(address) === 4) return address;
+  const groups = ipv6Groups(address);
   // ::ffff:a.b.c.d is the IPv4 client a.b.c.d.
   if (groups.slice(0, 5).every((group) => !group) && groups[5] === 0xffff)
     return groups
@@ -38,26 +42,24 @@ export function networkPrefix(raw: string | null | undefined): string | null {
 }
 
 /** The one entry the trusted proxy wrote. A malformed one is not replaced by a neighbour, which the client may have sent. */
-const listed = (header: string | null, index: 0 | -1) =>
-  networkPrefix(header?.split(",").at(index));
+const listed = (header: string | null, index: 0 | -1) => bareAddress(header?.split(",").at(index));
+
+/** Whether some proxy in front of the app says who the client is. */
+const behindProxy = () => process.env.VERCEL === "1" || process.env.TRUST_PROXY === "1";
+
+/** The client's address as the trusted proxy gave it; null when there is no such proxy, or its header is missing or malformed. */
+export function clientAddress({ headers }: Request) {
+  // Prefer platform-controlled x-vercel-forwarded-for on Vercel; ignore spoofable client x-forwarded-for.
+  if (process.env.VERCEL === "1")
+    return (
+      listed(headers.get("x-vercel-forwarded-for"), 0) ?? bareAddress(headers.get("x-real-ip"))
+    );
+  // Behind an explicit trusted single-hop proxy, take x-real-ip or rightmost x-forwarded-for.
+  if (process.env.TRUST_PROXY === "1")
+    return bareAddress(headers.get("x-real-ip")) ?? listed(headers.get("x-forwarded-for"), -1);
+  return null;
+}
 
 /** The key of every per-network limit. Clients whose address is missing or malformed share one. */
-export function networkKey(request: Request) {
-  // Prefer platform-controlled x-vercel-forwarded-for on Vercel; ignore spoofable client x-forwarded-for.
-  if (process.env.VERCEL === "1") {
-    return (
-      listed(request.headers.get("x-vercel-forwarded-for"), 0) ||
-      networkPrefix(request.headers.get("x-real-ip")) ||
-      "unknown"
-    );
-  }
-  // Behind an explicit trusted single-hop proxy, take x-real-ip or rightmost x-forwarded-for.
-  if (process.env.TRUST_PROXY === "1") {
-    return (
-      networkPrefix(request.headers.get("x-real-ip")) ||
-      listed(request.headers.get("x-forwarded-for"), -1) ||
-      "unknown"
-    );
-  }
-  return "local";
-}
+export const networkKey = (request: Request) =>
+  behindProxy() ? (networkPrefix(clientAddress(request)) ?? "unknown") : "local";

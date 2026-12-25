@@ -3737,6 +3737,7 @@
                   },
                   "expires_in_seconds": {
                     "default": 86400,
+                    "description": "At most 604800 (7 days) for links an agent issues.",
                     "type": "integer",
                     "minimum": 60,
                     "maximum": 2592000
@@ -4100,6 +4101,10 @@
                     "description": "IANA name of the browser's time zone, which becomes the account's. UTC when left out or unknown.",
                     "type": "string",
                     "maxLength": 64
+                  },
+                  "captcha_token": {
+                    "description": "Token of the Cloudflare Turnstile check. Required when the service has it turned on.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -4293,6 +4298,10 @@
                 "properties": {
                   "email": {
                     "type": "string"
+                  },
+                  "captcha_token": {
+                    "description": "Token of the Cloudflare Turnstile check. Required when the service has it turned on.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -4389,6 +4398,11 @@
                         "maxLength": 256,
                         "description": "Supabase Auth limits new passwords to 72 UTF-8 bytes."
                       },
+                      "revoke_access": {
+                        "default": false,
+                        "description": "Also revoke all agent tokens and share links of the account.",
+                        "type": "boolean"
+                      },
                       "token_hash": {
                         "type": "string",
                         "minLength": 1,
@@ -4409,6 +4423,11 @@
                         "minLength": 12,
                         "maxLength": 256,
                         "description": "Supabase Auth limits new passwords to 72 UTF-8 bytes."
+                      },
+                      "revoke_access": {
+                        "default": false,
+                        "description": "Also revoke all agent tokens and share links of the account.",
+                        "type": "boolean"
                       },
                       "access_token": {
                         "type": "string",
@@ -4693,6 +4712,102 @@
                 "required": [
                   "current_password",
                   "new_password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/owner/account/revoke-all": {
+      "post": {
+        "operationId": "ownerRevokeAll",
+        "summary": "Sign out the other browser sessions and revoke all agent tokens and share links",
+        "tags": [
+          "Owner"
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OriginRequired"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerAccessRevoked"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "current_password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "current_password"
                 ],
                 "additionalProperties": false
               }
@@ -4997,7 +5112,7 @@
     "/api/owner/agents/{id}": {
       "patch": {
         "operationId": "setAgentActive",
-        "summary": "Activate or deactivate an agent",
+        "summary": "Activate or deactivate an agent, or allow or stop it issuing share links",
         "tags": [
           "Owner"
         ],
@@ -5085,11 +5200,11 @@
                 "properties": {
                   "active": {
                     "type": "boolean"
+                  },
+                  "can_share": {
+                    "type": "boolean"
                   }
                 },
-                "required": [
-                  "active"
-                ],
                 "additionalProperties": false
               }
             }
@@ -6239,6 +6354,10 @@
               "active": {
                 "type": "boolean"
               },
+              "can_share": {
+                "type": "boolean",
+                "description": "Whether it may issue share links. Links it already issued keep working."
+              },
               "created_at": {
                 "type": "string",
                 "format": "date-time"
@@ -6249,6 +6368,7 @@
               "handle",
               "display_name",
               "active",
+              "can_share",
               "created_at"
             ],
             "additionalProperties": false
@@ -6288,6 +6408,10 @@
                 "active": {
                   "type": "boolean"
                 },
+                "can_share": {
+                  "type": "boolean",
+                  "description": "Whether it may issue share links. Links it already issued keep working."
+                },
                 "created_at": {
                   "type": "string",
                   "format": "date-time"
@@ -6298,6 +6422,7 @@
                 "handle",
                 "display_name",
                 "active",
+                "can_share",
                 "created_at"
               ],
               "additionalProperties": false
@@ -6592,7 +6717,44 @@
               "handle",
               "display_name"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Who created it, not who wrote its current text."
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "agent",
+                      "deleted"
+                    ]
+                  },
+                  "handle": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "handle",
+                  "display_name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who last changed its title, body, files, done, due_at or rules. Null when nothing changed since it was created, or (version above 1) when the change is older than this field. Reordering and archiving do not count."
           },
           "repeat": {
             "type": [
@@ -6751,7 +6913,8 @@
           "version",
           "created_at",
           "updated_at",
-          "author"
+          "author",
+          "updated_by"
         ],
         "additionalProperties": false
       },
@@ -7181,7 +7344,7 @@
                   "complete",
                   "incomplete"
                 ],
-                "description": "incomplete: the agent and its records are gone, but some private file bytes could not be removed."
+                "description": "incomplete: the agent and its records are gone, but some private file bytes could not be removed yet. The daily cleanup retries."
               }
             },
             "required": [
@@ -7402,7 +7565,107 @@
                     "format": "date-time"
                   },
                   "delivery": {
-                    "$ref": "#/components/schemas/DeliveryItem"
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "edited_at": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Set when the owner last changed the title or body. Agents cannot edit deliveries."
+                      },
+                      "sender": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "display_name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "display_name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The agent that sent it; null when the owner did."
+                      },
+                      "recipient": {
+                        "type": "object",
+                        "properties": {
+                          "display_name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "display_name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "size": {
+                              "type": "integer"
+                            },
+                            "content_type": {
+                              "type": "string"
+                            },
+                            "download_api_url": {
+                              "type": "string",
+                              "format": "uri",
+                              "description": "GET with the same Authorization: Share header."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "size",
+                            "content_type",
+                            "download_api_url"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "body",
+                      "created_at",
+                      "edited_at",
+                      "sender",
+                      "recipient",
+                      "files"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -7423,7 +7686,35 @@
                     "format": "date-time"
                   },
                   "file": {
-                    "$ref": "#/components/schemas/FileItem"
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "content_type": {
+                        "type": "string"
+                      },
+                      "download_api_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "GET with the same Authorization: Share header."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "size",
+                      "content_type",
+                      "download_api_url"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -7563,6 +7854,49 @@
             },
             "required": [
               "changed"
+            ],
+            "additionalProperties": false
+          },
+          "tools": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Available tools: menu addresses this caller can use (deliveries, todos, reminders, memos; or shared for share links) and the guide."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "OwnerAccessRevoked": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessions": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Other browser sessions signed out."
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Agent tokens revoked."
+              },
+              "share_links": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Share links revoked that had not expired."
+              }
+            },
+            "required": [
+              "sessions",
+              "tokens",
+              "share_links"
             ],
             "additionalProperties": false
           },

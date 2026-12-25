@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, FormStatus, useApi } from "./ui";
 import { NewPasswordFields, PasswordField } from "./password-fields";
 import { Select } from "./select";
+import { storageSize } from "@/lib/storage-size";
 import { utcOffset } from "@/lib/time-zone";
 
 type AccountData = {
@@ -18,18 +19,6 @@ type AccountData = {
   };
 };
 
-function storageSize(bytes: number) {
-  if (bytes === 0) return "0 B";
-  const gb = 1_000_000_000,
-    mb = 1_000_000,
-    kb = 1_000;
-  const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  if (bytes >= gb) return `${format(bytes / gb)} GB`;
-  if (bytes >= mb) return `${format(bytes / mb)} MB`;
-  if (bytes >= kb) return `${format(bytes / kb)} KB`;
-  return `${bytes} B`;
-}
-
 /** Every zone this browser knows, with its offset now. The current one keeps its own spelling when the browser lists it under another name. */
 function zoneOptions(current: string) {
   const listed = new Intl.DateTimeFormat("en", { timeZone: current }).resolvedOptions().timeZone;
@@ -41,12 +30,13 @@ function zoneOptions(current: string) {
 
 export default function Account() {
   const { data, error, loading, reload } = useApi<{ data: AccountData }>("/api/owner/account");
-  const [busy, setBusy] = useState<"zone" | "password" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"zone" | "password" | "revoke" | "delete" | null>(null);
   const [zone, setZone] = useState(""),
     [newZone, setNewZone] = useState("");
   const [zoneStatus, setZoneStatus] = useState({ error: "", message: "" });
   const [passwordError, setPasswordError] = useState("");
   const [passwordChanged, setPasswordChanged] = useState(false);
+  const [revokeStatus, setRevokeStatus] = useState({ error: "", message: "" });
   const [deleteError, setDeleteError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const account = data?.data;
@@ -103,6 +93,26 @@ export default function Account() {
       setPasswordChanged(true);
     } catch (e) {
       setPasswordError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function revokeAll(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!ready) return;
+    const form = e.currentTarget;
+    setBusy("revoke");
+    setRevokeStatus({ error: "", message: "Revoking access…" });
+    try {
+      await api("/api/owner/account/revoke-all", {
+        method: "POST",
+        body: JSON.stringify({ current_password: new FormData(form).get("current_password") }),
+      });
+      form.reset();
+      setRevokeStatus({ error: "", message: "Only this browser session still has access." });
+    } catch (e) {
+      setRevokeStatus({ error: (e as Error).message, message: "" });
     } finally {
       setBusy(null);
     }
@@ -217,6 +227,28 @@ export default function Account() {
                     : ""
               }
             />
+          </form>
+        </section>
+        <section className="panel account-panel" aria-labelledby="revoke-access-heading">
+          <h2 id="revoke-access-heading">Revoke access</h2>
+          <p className="account-password-help">
+            Sign out other sessions and revoke all agent tokens and share links. Your agents then
+            need new tokens.
+          </p>
+          <form className="stack" onSubmit={revokeAll}>
+            <PasswordField
+              label="Current password"
+              name="current_password"
+              autoComplete="current-password"
+              required
+              disabled={!ready}
+            />
+            <div className="form-actions">
+              <button className="secondary" disabled={!ready}>
+                Revoke all
+              </button>
+            </div>
+            <FormStatus error={revokeStatus.error} message={revokeStatus.message} />
           </form>
         </section>
         <section className="panel account-panel" aria-labelledby="delete-account-heading">

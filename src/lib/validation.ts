@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HIDDEN_CHARACTERS } from "./file-name";
 
 export const MAX_FILE_BYTES = 50_000_000;
 export const MAX_JSON_BYTES = 100_000;
@@ -13,6 +14,10 @@ const filename = z
     (name) =>
       !/[\/\\\x00-\x1f\x7f]/.test(name) && name !== "." && name !== ".." && name === name.trim(),
     "Use a filename without paths or control characters",
+  )
+  .refine(
+    (name) => name.search(HIDDEN_CHARACTERS) < 0,
+    "Use a filename without invisible or text-direction characters",
   );
 export const agentInput = z
   .object({ handle, display_name: z.string().trim().min(1).max(80) })
@@ -52,6 +57,9 @@ export const uploadInput = z
     size: z.number().int().min(1).max(MAX_FILE_BYTES),
   })
   .strict();
+/** The longest a share link lasts, in seconds: one the owner issues, and one an agent issues. */
+const MAX_SHARE_SECONDS = 30 * 86400;
+export const MAX_AGENT_SHARE_SECONDS = 7 * 86400;
 export const shareInput = z
   .object({
     delivery_id: uuid.optional(),
@@ -60,8 +68,9 @@ export const shareInput = z
       .number()
       .int()
       .min(60)
-      .max(30 * 86400)
-      .default(86400),
+      .max(MAX_SHARE_SECONDS)
+      .default(86400)
+      .describe(`At most ${MAX_AGENT_SHARE_SECONDS} (7 days) for links an agent issues.`),
   })
   .strict()
   .refine(
@@ -119,6 +128,10 @@ const newPassword = z
   .refine((value) => new TextEncoder().encode(value).length <= 72, "Use at most 72 UTF-8 bytes.")
   .describe("Supabase Auth limits new passwords to 72 UTF-8 bytes.");
 
+const captchaToken = z
+  .string()
+  .optional()
+  .describe("Token of the Cloudflare Turnstile check. Required when the service has it turned on.");
 export const signupInput = z
   .object({
     email: z.string().trim().pipe(z.email().max(254)),
@@ -129,6 +142,7 @@ export const signupInput = z
       .describe(
         "IANA name of the browser's time zone, which becomes the account's. UTC when left out or unknown.",
       ),
+    captcha_token: captchaToken,
   })
   .strict();
 
@@ -144,11 +158,26 @@ export const ownerDeleteInput = z
     confirm: z.literal("DELETE"),
   })
   .strict();
-export const ownerResetInput = z.object({ email: loginInput.shape.email }).strict();
+export const ownerResetInput = z
+  .object({ email: loginInput.shape.email, captcha_token: captchaToken })
+  .strict();
+const resetInput = {
+  password: newPassword,
+  revoke_access: z
+    .boolean()
+    .default(false)
+    .describe("Also revoke all agent tokens and share links of the account."),
+};
 export const ownerResetConfirmInput = z.union([
-  z.object({ password: newPassword, token_hash: z.string().min(1).max(256) }).strict(),
-  z.object({ password: newPassword, access_token: z.string().min(1).max(8192) }).strict(),
+  z.object({ ...resetInput, token_hash: z.string().min(1).max(256) }).strict(),
+  z.object({ ...resetInput, access_token: z.string().min(1).max(8192) }).strict(),
 ]);
+export const ownerRevokeAllInput = z.object({ current_password: currentPassword }).strict();
+
+export const adminEnterInput = z.object({ password: currentPassword }).strict();
+export const adminSettingsInput = z
+  .object({ signup_open: z.boolean(), password: currentPassword })
+  .strict();
 
 export const deliveryPatchInput = z
   .object({

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { ImageStrip } from "./images";
 import { downloadFile, isImage } from "./file-url";
+import { visibleName } from "@/lib/file-name";
 import { clockText, dateText, wallTime } from "@/lib/time-zone";
 
 export class HttpError extends Error {
@@ -222,13 +223,13 @@ export type Agent = {
   handle: string;
   display_name: string;
   active?: boolean;
+  can_share?: boolean;
 };
 export type FileInfo = {
   id: string;
   name: string;
   size: number;
   content_type: string;
-  delivery_id: string;
 };
 export type Delivery = {
   id: string;
@@ -276,7 +277,7 @@ function DownloadButton({ file, shareToken }: { file: FileInfo; shareToken?: str
         className="secondary small collapse"
         onClick={get}
         disabled={busy}
-        aria-label={`Download ${file.name}`}
+        aria-label={`Download ${visibleName(file.name)}`}
         title="Download"
       >
         <Icon name="download" size={15} />
@@ -299,7 +300,9 @@ export function Files({ files, shareToken }: { files: FileInfo[]; shareToken?: s
         {files.map((f) => (
           <div className="file-row" key={f.id}>
             <div>
-              <strong style={{ fontSize: 13, overflowWrap: "anywhere" }}>{f.name}</strong>
+              <strong style={{ fontSize: 13, overflowWrap: "anywhere" }}>
+                {visibleName(f.name)}
+              </strong>
               <div className="help">{size(f.size)}</div>
             </div>
             <DownloadButton file={f} shareToken={shareToken} />

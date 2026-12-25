@@ -1,4 +1,5 @@
 "use client";
+import { visibleName } from "@/lib/file-name";
 import { api } from "./ui";
 export type UploadReservation = {
   id: string;
@@ -25,7 +26,7 @@ export async function uploadFile(
         signal,
         body: JSON.stringify({
           ...(recipient ? { recipient } : {}),
-          name: file.name,
+          name: visibleName(file.name),
           content_type: file.type || "application/octet-stream",
           size: file.size,
         }),

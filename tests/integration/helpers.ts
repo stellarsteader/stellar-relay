@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -76,6 +76,22 @@ export function data<R extends { data: unknown; error: unknown }>(
   return result.data as NonNullable<R["data"]>;
 }
 
+/** The app keeps each limit under a hash of its name. */
+export const limitKey = (name: string) =>
+  createHmac("sha256", process.env.RATE_LIMIT_SECRET!).update(name).digest("hex");
+/** Counts attempts against a limit, as if the app had received them. */
+export async function countAttempts({ client }: Local, name: string, times: number) {
+  for (let i = 0; i < times; i++)
+    data(await client.rpc("consume_rate", { p_key: limitKey(name), p_limit: 1000, p_window: 900 }));
+}
+/** Runs SQL as the local database's own user, for tables the app itself has no direct access to. */
+export function localSql(statement: string) {
+  execFileSync("node_modules/.bin/supabase", ["db", "query", "--local", statement], {
+    cwd: root,
+    stdio: "ignore",
+  });
+}
+
 // Next.js reads the process environment before its .env files, so each variable
 // the app uses is set here, empty when unused. One left out would come from .env.local.
 const APP_VARIABLES = [
@@ -85,7 +101,16 @@ const APP_VARIABLES = [
   "RATE_LIMIT_SECRET",
   "OWNER_STORAGE_LIMIT_BYTES",
   "OWNER_AGENT_LIMIT",
+  "OWNER_NOTE_LIMIT",
+  "AGENT_TOKEN_LIMIT",
+  "OWNER_REQUESTS_PER_MINUTE",
   "CRON_SECRET",
+  "SIGNUP_HOURLY_LIMIT",
+  "TURNSTILE_SITE_KEY",
+  "TURNSTILE_SECRET_KEY",
+  "TURNSTILE_VERIFY_URL",
+  "SIGNUP_DISABLED",
+  "ADMIN_USER_IDS",
 ];
 /** Starts the production build on a free port. APP_URL is the address it listens on unless overridden; empty leaves the app unconfigured. */
 export async function startApp(overrides: Record<string, string> = {}) {

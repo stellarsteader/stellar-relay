@@ -48,7 +48,7 @@ export async function deleteAgent(actor: Actor, id: string) {
   );
   const removed = await removeDeliveries(ownerId, deliveries, ownFiles);
   checked(await db().from("api_tokens").delete().eq("owner_id", ownerId).eq("agent_id", id));
-  const gone = await db().from("agents").delete().eq("owner_id", ownerId).eq("id", id);
+  const gone = await db().rpc("delete_owner_agent", { p_owner_id: ownerId, p_agent: id });
   if (gone.error)
     throw new ApiError(
       409,
@@ -62,7 +62,7 @@ export async function deleteAgent(actor: Actor, id: string) {
       deleted: true,
       deliveries_deleted: removed.deliveries,
       files_deleted: removed.files,
-      cleanup: removed.storageRemoved ? "complete" : "incomplete",
+      cleanup: removed.cleanup,
     },
   };
 }

@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createServer, request as forward } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   checker,
   clientAddress,
   createOwner,
+  countAttempts,
   data,
   http,
+  limitKey,
   localSupabase,
   removeOwner,
   reportFailure,
@@ -28,9 +32,27 @@ const cron = { path: "/api/cron/cleanup", credential: cronSecret };
 const bytes = Buffer.from("cleanup fixture bytes");
 const owners: string[] = [],
   files: string[] = [];
-let app: Awaited<ReturnType<typeof startApp>> | undefined, shortSecretApp: typeof app;
+let app: Awaited<ReturnType<typeof startApp>> | undefined,
+  shortSecretApp: typeof app,
+  brokenStorageApp: typeof app;
 let base = "",
   stage = "start local app";
+
+const proxy = createServer((incoming, outgoing) => {
+  if (incoming.method === "DELETE" && incoming.url!.startsWith("/storage/"))
+    return void outgoing.writeHead(503).end();
+  const { method, headers } = incoming;
+  const upstream = forward(
+    new URL(incoming.url!, process.env.SUPABASE_URL),
+    { method, headers },
+    (answer) => {
+      outgoing.writeHead(answer.statusCode!, answer.headers);
+      answer.pipe(outgoing);
+    },
+  );
+  upstream.on("error", () => outgoing.destroy());
+  incoming.pipe(upstream);
+});
 
 type Options = { credential?: string; body?: unknown; network?: string; origin?: string };
 const request = (
@@ -52,18 +74,14 @@ async function call(method: string, path: string, credential: string, body?: unk
   );
   return response.payload.data;
 }
-/** The app keeps each limit under a hash of its name. */
-const limitKey = (name: string) =>
-  createHmac("sha256", process.env.RATE_LIMIT_SECRET!).update(name).digest("hex");
-/** Uses up part of a limit. */
-async function consume(name: string, times: number) {
-  for (let i = 0; i < times; i++)
-    data(await client.rpc("consume_rate", { p_key: limitKey(name), p_limit: 1000, p_window: 900 }));
-}
+const consume = (name: string, times: number) => countAttempts(local, name, times);
 /** Everything an anonymous caller can compare between two answers, without what differs on every request. */
+/** What tells two answers apart. Retry-After counts down, so a second may pass between them. */
 const visible = (r: Awaited<ReturnType<typeof http>>) => ({
   status: r.status,
-  headers: [...r.headers].filter(([name]) => !["date", "x-request-id"].includes(name)),
+  headers: [...r.headers]
+    .filter(([name]) => !["date", "x-request-id"].includes(name))
+    .map(([name, value]) => (name === "retry-after" ? [name, Number(value) > 0] : [name, value])),
   body: r.text.replace(/"request_id":"[^"]+"/, ""),
 });
 async function upload(token: string, recipient?: string, complete = true) {
@@ -309,6 +327,70 @@ try {
       (await listed(link.id)).suspended === false,
     "an agent's links work",
   );
+
+  const sharing = (can_share: boolean) =>
+    call("PATCH", `/api/owner/agents/${maker.id}`, cookie, { can_share });
+  const shareFor = (credential: string, seconds?: number) =>
+    request("POST", "/api/v1/shares", {
+      credential,
+      body: { delivery_id: delivery.id, expires_in_seconds: seconds },
+    });
+  const week = 7 * 86400;
+  const [tooLong, sevenDays, ownerMonth, byDefault] = [
+    await shareFor(maker.first.token, week + 1),
+    await shareFor(maker.first.token, week),
+    await shareFor(cookie, 30 * 86400),
+    await shareFor(maker.first.token),
+  ];
+  ok(
+    tooLong.status === 400 &&
+      tooLong.payload.error.fields[0].field === "expires_in_seconds" &&
+      tooLong.payload.error.fields[0].message.includes(String(week)) &&
+      sevenDays.status === 201 &&
+      ownerMonth.status === 201 &&
+      Date.parse(byDefault.payload.data.expires_at) <= Date.now() + week * 1000,
+    "an agent's link lasts at most 7 days, the owner's 30",
+  );
+  const madeActive = (await call("GET", "/api/owner/agents", cookie)).every(
+    (a: { can_share: boolean }) => a.can_share,
+  );
+  const off = await sharing(false);
+  const withoutSharing = await shareFor(maker.first.token);
+  ok(
+    madeActive &&
+      off.can_share === false &&
+      off.active === true &&
+      withoutSharing.status === 403 &&
+      withoutSharing.payload.error.code === "sharing_disabled" &&
+      (await shareFor(other.first.token)).status === 201 &&
+      (await shareFor(cookie)).status === 201,
+    "sharing is on for a new agent, and the owner turns it off for one agent",
+  );
+  ok(
+    (await works(link)) &&
+      (await call("GET", "/api/v1/shares", maker.first.token)).length >= 4 &&
+      (
+        await request("POST", `/api/v1/shares/${sevenDays.payload.data.id}/revoke`, {
+          credential: maker.first.token,
+        })
+      ).status === 200,
+    "its links keep working, and it can still list and revoke them",
+  );
+  const lateLink = await client.from("shares").insert({
+    owner_id: owner.id,
+    creator_agent_id: maker.id,
+    delivery_id: delivery.id,
+    token_hash: "f".repeat(64),
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+  });
+  ok(lateLink.error?.code === "RL403", "a link that was in progress is refused by the database");
+  ok(
+    (await request("PATCH", `/api/owner/agents/${maker.id}`, { credential: cookie, body: {} }))
+      .status === 400,
+    "a change to an agent needs something to change",
+  );
+  await sharing(true);
+  ok((await shareFor(maker.first.token)).status === 201, "turning it on allows links again");
   await call("PATCH", `/api/owner/agents/${maker.id}`, cookie, { active: false });
   for (const { credential } of [link, fileLink])
     for (const path of ["/api/v1/shared", `/api/v1/shared/files/${sentFile}/content`])
@@ -575,7 +657,8 @@ try {
       counts.staged_files >= 2 &&
       counts.expired_sessions >= 1 &&
       counts.expired_rate_limits >= 1 &&
-      counts.expired_delivery_keys >= 1,
+      counts.expired_delivery_keys >= 1 &&
+      counts.expired_known_networks === 0,
     "a run counts what it deleted",
   );
   for (const id of [complete, half]) assert.deepEqual(await storedObjects(local, id), []);
@@ -623,6 +706,92 @@ try {
     "only expired sessions, limits and retry keys are purged",
   );
   await client.from("rate_limits").delete().eq("key", newLimit.key);
+
+  stage = "failed Storage deletion";
+  // The same Supabase, through a proxy that refuses to delete objects.
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  brokenStorageApp = await startApp({
+    APP_URL: base,
+    SUPABASE_URL: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+  });
+  const [ofNote, removedLater, ofDelivery] = [
+    await upload(second.token),
+    await upload(second.token),
+    await upload(second.token, other.handle),
+  ];
+  const holder = await call("POST", "/api/v1/memos", second.token, {
+    title: "Files",
+    file_ids: [ofNote, removedLater],
+  });
+  const holding = await call("POST", "/api/v1/deliveries", second.token, {
+    recipient: other.handle,
+    body: "Files",
+    file_ids: [ofDelivery],
+  });
+  const broken = (method: string, path: string, body: unknown) =>
+    request(method, path, { credential: cookie, body, origin: brokenStorageApp!.origin });
+  const [unattached, noteDeleted, deliveryDeleted] = [
+    await broken("PATCH", `/api/v1/memos/${holder.id}`, { remove_file_ids: [removedLater] }),
+    await broken("POST", "/api/owner/notes/delete", { ids: [holder.id] }),
+    await broken("POST", "/api/owner/deliveries/delete", { ids: [holding.id] }),
+  ];
+  const lost = [ofNote, removedLater, ofDelivery];
+  for (const id of lost) assert.deepEqual(await storedObjects(local, id), [`sealed/${id}`]);
+  const due = async (ids: string[]) =>
+    data(
+      await client.rpc("due_storage_deletions", {
+        p_files: ids,
+        p_before: new Date().toISOString(),
+        p_limit: 1000,
+      }),
+    ) as string[];
+  ok(
+    unattached.status === 200 &&
+      noteDeleted.payload.data.cleanup === "incomplete" &&
+      deliveryDeleted.payload.data.cleanup === "incomplete" &&
+      (await due(lost)).filter((name) => name.startsWith("sealed/")).length === 3,
+    "when Storage fails the rows are deleted, and the objects stay recorded",
+  );
+  const retried = (await request("GET", cron.path, { credential: cron.credential })).payload.data;
+  for (const id of lost) assert.deepEqual(await storedObjects(local, id), []);
+  ok(
+    retried.deleted_objects >= 3 && retried.more === false && !(await due(lost)).length,
+    "the next cleanup deletes them",
+  );
+  const whole = await upload(second.token);
+  const gone = await call("POST", "/api/v1/memos", second.token, {
+    title: "Files",
+    file_ids: [whole],
+  });
+  await call("DELETE", `/api/v1/memos/${gone.id}`, second.token);
+  ok(
+    !(await due([whole])).length && !(await storedObjects(local, whole)).length,
+    "a deletion that succeeds leaves nothing to retry",
+  );
+
+  stage = "file names";
+  const disguise = await request("POST", "/api/v1/files/uploads", {
+    credential: second.token,
+    body: { name: "photo\u202egnp.exe", size: 1, content_type: "text/plain" },
+  });
+  ok(
+    disguise.status === 400 && disguise.payload.error.fields[0].field === "name",
+    "a file name with a text-direction character is refused, with the field named",
+  );
+  data(
+    await client
+      .from("files")
+      .update({ name: "photo\u202egnp.exe" })
+      .eq("id", createdWith)
+      .select("id"),
+  );
+  const disguised = await request("GET", `/api/v1/files/${createdWith}/content`, {
+    credential: second.token,
+  });
+  ok(
+    disguised.headers.get("content-disposition")?.endsWith("''photognp.exe"),
+    "a name stored earlier is downloaded without them",
+  );
 
   stage = "cleanup batches";
   // More than one batch, without stored objects.
@@ -703,6 +872,7 @@ try {
 } catch (error) {
   reportFailure(stage, error);
 } finally {
-  await Promise.all([app?.stop(), shortSecretApp?.stop()]);
+  await Promise.all([app?.stop(), shortSecretApp?.stop(), brokenStorageApp?.stop()]);
+  proxy.close();
   for (const id of owners) await removeOwner(local, id, files);
 }

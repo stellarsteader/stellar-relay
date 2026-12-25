@@ -20,7 +20,10 @@ export async function newestFirst<Row extends { created_at: string; id: string }
     query = query.or(
       `created_at.lt.${cursor.at},and(created_at.eq.${cursor.at},id.lt.${cursor.id})`,
     );
-  const rows = checked(await query)!;
+  return pageOf(checked(await query)!, limit);
+}
+/** The page in rows that were read one past its end, and the cursor of the next. */
+export function pageOf<Row extends { created_at: string; id: string }>(rows: Row[], limit: number) {
   const last = rows[limit - 1];
   return {
     data: rows.slice(0, limit),

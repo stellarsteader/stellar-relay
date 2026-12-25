@@ -32,6 +32,25 @@ export function checked<T>(result: { data: T; error: unknown }): T {
     );
   return result.data;
 }
+/** Errors the database functions raise on purpose, by code. */
+const raised: Record<string, [status: number, code: string]> = {
+  RL400: [400, "invalid_input"],
+  RL401: [401, "unauthenticated"],
+  RL404: [404, "not_found"],
+  RL409: [409, "conflict"],
+  RLA09: [409, "archive_conflict"],
+  RLN09: [409, "note_limit_reached"],
+  RLT09: [409, "token_limit_reached"],
+};
+/** Like checked, for functions that raise the errors above with a message for the caller. */
+export function rpc<T>(result: { data: T; error: { code?: string; message: string } | null }): T {
+  const { code = "", message = "" } = result.error ?? {};
+  const known = raised[code];
+  if (!known) return checked(result);
+  // RL409 is raised for an edit made in between and for an attachment taken in between.
+  const edited = code === "RL409" && / changed since version /.test(message);
+  throw new ApiError(known[0], edited ? "version_conflict" : known[1], message);
+}
 export async function audit(
   actor: { kind: "owner" | "agent" | "share"; id: string; ownerId: string } | { kind: "anonymous" },
   action: string,
@@ -127,16 +146,24 @@ export function memoryRate(key: string, limit = 120, window = 60, countRequest =
   rateBuckets.set(mapKey, { windowStart: currentWindow, count: count + 1, prevCount, windowMs });
 }
 
-export async function rate(key: string, limit = 120, window = 60) {
-  const c = config();
-  const opaqueKey = createHmac("sha256", process.env.RATE_LIMIT_SECRET || c.key)
-    .update(key)
+/** A hash nobody can compute without the server's secret. */
+function keyedHash(value: string) {
+  return createHmac("sha256", process.env.RATE_LIMIT_SECRET || config().key)
+    .update(value)
     .digest("hex");
-  memoryRate(opaqueKey, limit, window);
+}
+
+export async function rate(key: string, limit = 120, window = 60) {
+  await rates([[key, limit]], window);
+}
+/** Counts one request against each limit in turn; one that refuses it leaves the later ones uncounted. */
+async function rates(limits: [key: string, limit: number][], window = 60) {
+  const keys = limits.map(([key]) => keyedHash(key));
+  limits.forEach(([, limit], i) => memoryRate(keys[i], limit, window));
   const rows = checked(
-    await db().rpc("consume_rate", {
-      p_key: opaqueKey,
-      p_limit: limit,
+    await db().rpc("consume_rates", {
+      p_keys: keys,
+      p_limits: limits.map(([, limit]) => limit),
       p_window: window,
     }),
   );
@@ -149,10 +176,34 @@ export async function rate(key: string, limit = 120, window = 60) {
     );
 }
 
+const knownNetwork = (request: Request, email: string) =>
+  keyedHash(`known-network:${email}:${networkKey(request)}`);
+
+/** Remembers where the owner signed in from, for 90 days. */
+export async function rememberNetwork(
+  request: Request,
+  email: string,
+  ownerId: string,
+  authSessionId: string,
+) {
+  checked(
+    await db().rpc("remember_owner_network", {
+      p_owner_id: ownerId,
+      p_session_id: authSessionId,
+      p_hash: knownNetwork(request, email),
+    }),
+  );
+}
+export async function forgetNetworks(ownerId: string) {
+  checked(await db().rpc("forget_owner_networks", { p_owner_id: ownerId }));
+}
+
 /**
- * Limits attempts on one email over 15 minutes: strictly from each network, so
- * that nobody elsewhere can lock the owner out, and at a much higher ceiling
- * from all networks together. Attempts refused by the first do not use up the second.
+ * Limits attempts on one email over 15 minutes: strictly from each network, and
+ * at a much higher ceiling from all networks together. Attempts refused by the
+ * first do not use up the second. Networks the owner recently signed in from
+ * are not under the ceiling, so nobody elsewhere can lock the owner out; they
+ * count on their own instead, so that both cases make the same database calls.
  */
 export async function rateEmail(
   action: "login" | "reset",
@@ -162,7 +213,11 @@ export async function rateEmail(
   ceiling: number,
 ) {
   await rate(`${action}:email-network:${email}:${networkKey(request)}`, perNetwork, 900);
-  await rate(`${action}:email:${email}`, ceiling, 900);
+  const known = checked(
+    await db().rpc("owner_network_known", { p_hash: knownNetwork(request, email) }),
+  );
+  const from = known ? `email-known:${email}:${networkKey(request)}` : `email:${email}`;
+  await rate(`${action}:${from}`, ceiling, 900);
 }
 
 export function csrf(request: Request) {
@@ -184,8 +239,15 @@ export async function actorFromCookie(
 ): Promise<Actor | null> {
   const value = (await cookies()).get(COOKIE)?.value;
   if (!value) return null;
-  if (!/^rlo_[A-Za-z0-9_-]{43}$/.test(value)) return null;
   if (request && !["GET", "HEAD", "OPTIONS"].includes(request.method)) csrf(request);
+  return ownerFromSession(value, allowDeleting);
+}
+/** The owner a session cookie signs in, if it is valid. */
+export async function ownerFromSession(
+  value: string,
+  allowDeleting: boolean,
+): Promise<Actor | null> {
+  if (!/^rlo_[A-Za-z0-9_-]{43}$/.test(value)) return null;
   const data = checked(
     await db().rpc("resolve_owner_session", {
       p_hash: hash(value),
@@ -269,10 +331,25 @@ export async function authenticate(
       "Valid, active authentication is required. Send Authorization: Bearer <your rla_ token>. Agent guide: /agent.md",
     );
   }
+  await countRequest(actor, ownLimit);
+  return actor;
+}
+/**
+ * Counts a request against the limits of the credential and of the whole account.
+ * Browser sessions have an account limit of their own: agents that use up theirs
+ * must not keep the owner from revoking them.
+ */
+export async function countRequest(actor: Actor, ownLimit?: { name: string; perMinute: number }) {
   // An endpoint with its own limit is counted apart, so it cannot use up the other calls'.
   if (ownLimit) await rate(`credential:${actor.credentialId}:${ownLimit.name}`, ownLimit.perMinute);
-  else await rate(`credential:${actor.credentialId}`);
-  return actor;
+  else
+    await rates([
+      [`credential:${actor.credentialId}`, 120],
+      [
+        `${actor.browserSession ? "owner-browser" : "owner"}:${actor.ownerId}`,
+        config().ownerRequests,
+      ],
+    ]);
 }
 /** Whether the scheduler sent this: Vercel Cron puts CRON_SECRET in the Authorization header. */
 export function cronAuthorized(request: Request) {

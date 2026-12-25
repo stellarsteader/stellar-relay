@@ -334,6 +334,12 @@ try {
     "another agent completes it with the version it read",
   );
   ok(
+    todo.payload.data.updated_by === null &&
+      doneNote.payload.data.author.handle === a.handle &&
+      doneNote.payload.data.updated_by.handle === b.handle,
+    "an item says who last changed it, and nobody before its first change",
+  );
+  ok(
     (
       await req(`/api/v1/todos/${todo.payload.data.id}`, a.auth, "PATCH", {
         title: "stale edit",
@@ -363,6 +369,32 @@ try {
   ok(
     memo.status === 201 && memo.payload.data.title === `verify ${run} memo`,
     "memo without title uses its first line",
+  );
+
+  // The owner's item, rewritten by an agent, keeps its author but names the agent.
+  const reminderAt = `/api/v1/reminders/${reminder.payload.data.id}`;
+  const editorOf = (response: { payload: any }) => {
+    const { author, updated_by } = response.payload.data;
+    return `${author.kind}/${updated_by?.handle ?? updated_by?.kind ?? "nobody"}`;
+  };
+  ok(
+    editorOf(await req(reminderAt, a.auth, "PATCH", { body: "Rewritten" })) ===
+      `owner/${a.handle}` && editorOf(await req(reminderAt, b.auth)) === `owner/${a.handle}`,
+    "an agent's change to the owner's item names the agent",
+  );
+  const memoAt = `/api/v1/memos/${memo.payload.data.id}`;
+  ok(
+    editorOf(await req(memoAt, a.auth, "PATCH", { archived: true })) === "agent/nobody" &&
+      editorOf(await req(memoAt, ownerCookie, "PATCH", { body: "By the owner" })) ===
+        "agent/owner" &&
+      editorOf(await req(memoAt, a.auth, "PATCH", { archived: false })) === "agent/owner",
+    "archiving is not a change of content",
+  );
+  ok(
+    (await req("/api/v1/memos?limit=200", a.auth)).payload.data.find(
+      (n: { id: string }) => n.id === memo.payload.data.id,
+    ).updated_by.kind === "owner",
+    "lists name the last editor too",
   );
 
   ok(
@@ -416,8 +448,9 @@ try {
   ok(
     moved.status === 200 &&
       moved.payload.data.version === 1 &&
-      moved.payload.data.updated_at === second.payload.data.updated_at,
-    "moving a to-do keeps its version and updated_at",
+      moved.payload.data.updated_at === second.payload.data.updated_at &&
+      moved.payload.data.updated_by === null,
+    "moving a to-do keeps its version, updated_at and last editor",
   );
   ok(
     JSON.stringify(await orderOf()) ===
@@ -1051,6 +1084,10 @@ try {
       })
     ).status === 401,
     "deleted agent's API token stops working",
+  );
+  ok(
+    editorOf(await req(reminderAt, ownerCookie)) === "owner/deleted",
+    "a change made by a deleted agent is not shown as the owner's",
   );
   ok(
     (await req(`/api/owner/agents/${a.id}`, ownerCookie, "DELETE")).status === 404,

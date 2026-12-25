@@ -14,6 +14,8 @@ import type { Actor } from "../security";
  * - owner: the owner's browser session
  * - cron: the scheduler's CRON_SECRET; to anyone else the address does not
  *   exist, and openapi.ts leaves it out
+ * - admin: the browser session of an account in ADMIN_USER_IDS, from the app's
+ *   own pages only; hidden from anyone else in the same way
  */
 export const authClasses = [
   "public",
@@ -23,8 +25,13 @@ export const authClasses = [
   "browser-session",
   "owner",
   "cron",
+  "admin",
 ] as const;
 export type AuthClass = (typeof authClasses)[number];
+/** The classes whose endpoints exist only for those who may call them. */
+export type HiddenClass = "cron" | "admin";
+export const isHidden = (auth: AuthClass): auth is HiddenClass =>
+  auth === "cron" || auth === "admin";
 
 export type Shape = Record<string, z.ZodType>;
 type Values<S> = S extends z.ZodType
@@ -49,7 +56,7 @@ type Declaration<A extends AuthClass, P, Q, H, I> = {
   summary: string;
   description?: string;
   auth: A;
-  /** The response's name in openapi.ts; cron endpoints have none. */
+  /** The response's name in openapi.ts; hidden endpoints have none. */
   response?: string;
   status?: number;
   /** Path parameters, checked one by one in this order. */
@@ -67,6 +74,8 @@ type Declaration<A extends AuthClass, P, Q, H, I> = {
   throttle?: (ctx: Before<A>) => [key: string, limit: number, window?: number][];
   /** Owner reads that also need the app's own origin; writes always do. */
   sameOrigin?: boolean;
+  /** Admin endpoints: open before the password has been entered again. */
+  beforePassword?: boolean;
   /** Stays reachable while the account is being deleted. */
   whileDeleting?: boolean;
   /** Sent without the "tools" that every other JSON response carries. */

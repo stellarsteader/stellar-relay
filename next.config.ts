@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { contentSecurityPolicy } from "./src/lib/content-security-policy";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
@@ -39,11 +40,12 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
-          {
-            key: "Content-Security-Policy",
-            value: `default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'${process.env.NODE_ENV === "development" ? " ws://localhost:* ws://127.0.0.1:*" : ""}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,
-          },
         ],
+      },
+      {
+        // Everything else gets its policy, with a nonce, from src/proxy.ts.
+        source: "/(api/.*|_next/static/.*|_next/image)",
+        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy() }],
       },
       {
         // Everything except the content-hashed build assets, which Next.js marks immutable.
