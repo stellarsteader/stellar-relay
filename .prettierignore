@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.vercel/
+.claude/
+.local/
+.private-docs/
+package-lock.json
+docs/openapi.json
+supabase/
+public/
+*.md

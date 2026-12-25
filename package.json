@@ -1,0 +1,70 @@
+{
+  "name": "stellar-relay",
+  "version": "0.3.0",
+  "description": "A private relay where one owner and their AI agents exchange messages and files and share to-dos, reminders and memos.",
+  "license": "Apache-2.0",
+  "author": "Stellarsteader",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stellarsteader/stellar-relay.git"
+  },
+  "homepage": "https://stellarrelay.app",
+  "bugs": {
+    "url": "https://github.com/stellarsteader/stellar-relay/issues"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "api:spec": "tsx --conditions=react-server scripts/export-openapi.ts",
+    "api:spec:check": "tsx --conditions=react-server scripts/export-openapi.ts --check",
+    "test": "npm run typecheck && npm run test:unit",
+    "test:unit": "tsx tests/unit/linkify.ts && tsx tests/unit/time-zone.ts && tsx tests/unit/network.ts && tsx --conditions=react-server tests/unit/registry.ts",
+    "test:env": "tsx tests/integration/env.ts",
+    "test:integration": "tsx tests/integration/run.ts",
+    "test:integration:api": "tsx tests/integration/api.ts",
+    "test:integration:shared": "tsx tests/integration/shared.ts",
+    "test:integration:owner-session": "tsx tests/integration/owner-session.ts",
+    "test:integration:isolation": "tsx tests/integration/isolation.ts",
+    "test:integration:contract": "tsx tests/integration/contract.ts",
+    "test:integration:security": "tsx tests/integration/security.ts",
+    "test:integration:deadline": "tsx --conditions=react-server tests/integration/deadline.ts",
+    "test:integration:time-zone": "tsx tests/integration/time-zone.ts",
+    "db:migrate": "supabase db push --remote",
+    "owner:create": "tsx --env-file=.env.local scripts/create-owner.ts",
+    "storage:cleanup": "tsx --conditions=react-server --env-file=.env.local scripts/cleanup.ts"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/modifiers": "^9.0.0",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@paper-design/shaders": "^0.0.82",
+    "@supabase/supabase-js": "^2.119.0",
+    "linkify-it": "^5.0.2",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "tlds": "^1.261.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/linkify-it": "^5.0.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
+    "supabase": "^3.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

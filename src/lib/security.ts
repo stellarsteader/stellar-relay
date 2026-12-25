@@ -1,0 +1,300 @@
+import "server-only";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { config, db } from "./config";
+import { ApiError } from "./api/errors";
+import { networkKey } from "./network";
+export { ApiError } from "./api/errors";
+
+export const COOKIE = "relay_session";
+export type Actor = {
+  kind: "owner" | "agent";
+  id: string;
+  ownerId: string;
+  credentialId: string;
+  handle: string;
+  /** The account's time zone (an IANA name). */
+  timeZone: string;
+  browserSession?: boolean;
+};
+export function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+export function secret(prefix: string) {
+  return prefix + randomBytes(32).toString("base64url");
+}
+export function checked<T>(result: { data: T; error: unknown }): T {
+  if (result.error)
+    throw new ApiError(
+      503,
+      "service_unavailable",
+      "The data service is unavailable. Try again shortly.",
+    );
+  return result.data;
+}
+export async function audit(
+  actor: { kind: "owner" | "agent" | "share"; id: string; ownerId: string } | { kind: "anonymous" },
+  action: string,
+  resourceId?: string,
+  outcome: "allowed" | "denied" = "allowed",
+) {
+  if (actor.kind === "anonymous") {
+    console.info(JSON.stringify({ actor_kind: "anonymous", action, outcome }));
+    return;
+  }
+  checked(
+    await db()
+      .from("access_events")
+      .insert({
+        owner_id: actor.ownerId,
+        actor_kind: actor.kind,
+        actor_id: actor.id,
+        action,
+        resource_id: resourceId ?? null,
+        outcome,
+      }),
+  );
+}
+export async function auditMany(
+  actor: { kind: "owner" | "agent"; id: string; ownerId: string },
+  action: string,
+  resourceIds: string[],
+) {
+  if (!resourceIds.length) return;
+  checked(
+    await db()
+      .from("access_events")
+      .insert(
+        resourceIds.map((resource_id) => ({
+          owner_id: actor.ownerId,
+          actor_kind: actor.kind,
+          actor_id: actor.id,
+          action,
+          resource_id,
+          outcome: "allowed",
+        })),
+      ),
+  );
+}
+
+// Fast bounded in-memory sliding-window guard to shed volumetric floods before touching Postgres.
+type RateBucket = { windowStart: number; count: number; prevCount: number; windowMs: number };
+const MAX_RATE_ENTRIES = 10_000;
+const rateBuckets = new Map<string, RateBucket>();
+
+function pruneRateBuckets(now: number) {
+  for (const [key, bucket] of rateBuckets) {
+    if (now - bucket.windowStart >= bucket.windowMs * 2) rateBuckets.delete(key);
+    if (rateBuckets.size < MAX_RATE_ENTRIES) return;
+  }
+  while (rateBuckets.size >= MAX_RATE_ENTRIES) {
+    const oldest = rateBuckets.keys().next().value;
+    if (oldest === undefined) break;
+    rateBuckets.delete(oldest);
+  }
+}
+
+export function memoryRate(key: string, limit = 120, window = 60, countRequest = true) {
+  const now = Date.now();
+  const windowMs = Math.max(1, window) * 1000;
+  const currentWindow = Math.floor(now / windowMs) * windowMs;
+  const mapKey = `${key}:${limit}:${window}`;
+  const existing = rateBuckets.get(mapKey);
+  let prevCount = 0;
+  let count = 0;
+  if (existing) {
+    if (existing.windowStart === currentWindow) {
+      prevCount = existing.prevCount;
+      count = existing.count;
+    } else if (existing.windowStart === currentWindow - windowMs) {
+      prevCount = existing.count;
+    }
+  }
+  const elapsed = (now - currentWindow) / windowMs;
+  const estimated = prevCount * (1 - elapsed) + count;
+  if (estimated + 1 > limit) {
+    const retryAfter = Math.max(1, Math.ceil((currentWindow + windowMs - now) / 1000));
+    throw new ApiError(
+      429,
+      "rate_limited",
+      "Too many requests. Retry after the indicated delay.",
+      retryAfter,
+    );
+  }
+  if (!countRequest) return;
+  if (!existing && rateBuckets.size >= MAX_RATE_ENTRIES) pruneRateBuckets(now);
+  rateBuckets.delete(mapKey);
+  rateBuckets.set(mapKey, { windowStart: currentWindow, count: count + 1, prevCount, windowMs });
+}
+
+export async function rate(key: string, limit = 120, window = 60) {
+  const c = config();
+  const opaqueKey = createHmac("sha256", process.env.RATE_LIMIT_SECRET || c.key)
+    .update(key)
+    .digest("hex");
+  memoryRate(opaqueKey, limit, window);
+  const rows = checked(
+    await db().rpc("consume_rate", {
+      p_key: opaqueKey,
+      p_limit: limit,
+      p_window: window,
+    }),
+  );
+  if (!rows?.[0]?.allowed)
+    throw new ApiError(
+      429,
+      "rate_limited",
+      "Too many requests. Retry after the indicated delay.",
+      rows?.[0]?.retry_after || window,
+    );
+}
+
+/**
+ * Limits attempts on one email over 15 minutes: strictly from each network, so
+ * that nobody elsewhere can lock the owner out, and at a much higher ceiling
+ * from all networks together. Attempts refused by the first do not use up the second.
+ */
+export async function rateEmail(
+  action: "login" | "reset",
+  request: Request,
+  email: string,
+  perNetwork: number,
+  ceiling: number,
+) {
+  await rate(`${action}:email-network:${email}:${networkKey(request)}`, perNetwork, 900);
+  await rate(`${action}:email:${email}`, ceiling, 900);
+}
+
+export function csrf(request: Request) {
+  const origin = request.headers.get("origin");
+  const site = request.headers.get("sec-fetch-site");
+  const sameOriginRead =
+    ["GET", "HEAD"].includes(request.method) && origin === null && site === "same-origin";
+  if ((!sameOriginRead && origin !== config().appUrl) || site === "cross-site") {
+    throw new ApiError(
+      403,
+      "csrf_rejected",
+      "Open the app on its configured origin and try again.",
+    );
+  }
+}
+export async function actorFromCookie(
+  allowDeleting = true,
+  request?: Request,
+): Promise<Actor | null> {
+  const value = (await cookies()).get(COOKIE)?.value;
+  if (!value) return null;
+  if (!/^rlo_[A-Za-z0-9_-]{43}$/.test(value)) return null;
+  if (request && !["GET", "HEAD", "OPTIONS"].includes(request.method)) csrf(request);
+  const data = checked(
+    await db().rpc("resolve_owner_session", {
+      p_hash: hash(value),
+      p_allow_deleting: allowDeleting,
+    }),
+  );
+  if (!data?.[0]) return null;
+  return {
+    kind: "owner",
+    id: data[0].owner_id,
+    ownerId: data[0].owner_id,
+    credentialId: data[0].id,
+    handle: "owner",
+    timeZone: data[0].time_zone,
+    browserSession: true,
+  };
+}
+// API tokens have no sign-in, so a token's first request after 30 quiet
+// minutes is logged as "token.session". last_used_at is refreshed at most once
+// a minute; the conditional update makes concurrent requests log only once.
+const SESSION_GAP_MS = 30 * 60_000,
+  TOUCH_MS = 60_000;
+async function markTokenUse(actor: Actor, tokenId: string, last: string | null) {
+  const idle = last ? Date.now() - Date.parse(last) : Infinity;
+  if (idle < TOUCH_MS) return;
+  const now = new Date().toISOString();
+  if (idle >= SESSION_GAP_MS) {
+    const gap = new Date(Date.now() - SESSION_GAP_MS).toISOString();
+    const won = await db()
+      .from("api_tokens")
+      .update({ last_used_at: now })
+      .eq("id", tokenId)
+      .eq("owner_id", actor.ownerId)
+      .or(`last_used_at.is.null,last_used_at.lt.${gap}`)
+      .select("id");
+    if (!won.error && won.data?.length) await audit(actor, "token.session", tokenId);
+    return;
+  }
+  await db()
+    .from("api_tokens")
+    .update({ last_used_at: now })
+    .eq("id", tokenId)
+    .eq("owner_id", actor.ownerId);
+}
+export async function authenticate(
+  request: Request,
+  {
+    allowDeleting = false,
+    ownLimit,
+  }: { allowDeleting?: boolean; ownLimit?: { name: string; perMinute: number } } = {},
+): Promise<Actor> {
+  const authFail = `authfail:${networkKey(request)}`;
+  memoryRate(authFail, 60, 60, false);
+  const auth = request.headers.get("authorization");
+  let actor: Actor | null = null;
+  if (auth !== null) {
+    const match = /^Bearer (rla_[A-Za-z0-9_-]{43})$/.exec(auth);
+    if (match) {
+      const token = checked(await db().rpc("resolve_agent_token", { p_hash: hash(match[1]) }))?.[0];
+      if (token) {
+        actor = {
+          kind: "agent",
+          id: token.agent_id,
+          ownerId: token.owner_id,
+          credentialId: token.id,
+          handle: token.handle,
+          timeZone: token.time_zone,
+        };
+        await markTokenUse(actor, token.id, token.last_used_at);
+      }
+    }
+  } else {
+    actor = await actorFromCookie(allowDeleting, request);
+  }
+  if (!actor) {
+    memoryRate(authFail, 60, 60);
+    await audit({ kind: "anonymous" }, "authentication", undefined, "denied");
+    throw new ApiError(
+      401,
+      "unauthenticated",
+      "Valid, active authentication is required. Send Authorization: Bearer <your rla_ token>. Agent guide: /agent.md",
+    );
+  }
+  // An endpoint with its own limit is counted apart, so it cannot use up the other calls'.
+  if (ownLimit) await rate(`credential:${actor.credentialId}:${ownLimit.name}`, ownLimit.perMinute);
+  else await rate(`credential:${actor.credentialId}`);
+  return actor;
+}
+/** Whether the scheduler sent this: Vercel Cron puts CRON_SECRET in the Authorization header. */
+export function cronAuthorized(request: Request) {
+  let secret: string | null;
+  try {
+    secret = config().cronSecret;
+  } catch {
+    return false;
+  }
+  if (!secret) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(
+    digest(request.headers.get("authorization") ?? ""),
+    digest(`Bearer ${secret}`),
+  );
+}
+export function ownerOnly(actor: Actor) {
+  if (actor.kind !== "owner") throw new ApiError(403, "forbidden", "Owner access is required.");
+}
+export function actorFields(actor: Actor, prefix: "sender" | "uploader" | "creator") {
+  return {
+    [`${prefix}_agent_id`]: actor.kind === "agent" ? actor.id : null,
+    [`${prefix}_owner_id`]: actor.kind === "owner" ? actor.id : null,
+  };
+}

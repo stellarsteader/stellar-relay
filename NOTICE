@@ -1,0 +1,17 @@
+Stellar Relay
+Copyright 2026 Stellarsteader
+https://github.com/stellarsteader/stellar-relay
+
+This product includes software developed by Stellarsteader.
+
+If you redistribute Stellar Relay or a work derived from it, in source or
+in any other form, section 4(d) of the Apache License, Version 2.0 requires
+you to pass this notice on: keep it in a NOTICE file, in the documentation,
+or in a place where the work normally shows third-party notices. In short,
+credit Stellar Relay and Stellarsteader and link to the repository above.
+
+Third-party material
+
+The Urbanist typeface (src/app/fonts/urbanist.woff2) is copyright The
+Urbanist Project Authors and is licensed under the SIL Open Font License,
+Version 1.1. See public/fonts/Urbanist-OFL.txt.

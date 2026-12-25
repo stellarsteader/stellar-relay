@@ -1,0 +1,3581 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --paper: #141418d9;
+  --ink: #f6f5fa;
+  --muted: #bcb9c6;
+  --line: #ffffff14;
+  --accent: #e5bcff;
+  --accent-soft: #ffffff14;
+  --red: #ffb6c2;
+  --radius: 34px;
+  --radius-control: 18px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --action: #ffffff24;
+  /* Size of the list selection checkbox (20px on narrow screens). */
+  --box: 18px;
+}
+* {
+  box-sizing: border-box;
+}
+/* Thin scrollbars with no track. Chromium/Safari use the ::-webkit rules (which
+   allow a track margin); Firefox uses the standard properties. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: #ffffff38;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ffffff5c;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff38 transparent;
+  }
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  isolation: isolate;
+  background: var(--bg);
+  color: var(--ink);
+  font-family:
+    var(--font-urbanist),
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: #eba8ff66;
+  color: #fff;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+  outline-offset: 4px;
+}
+:focus-visible {
+  outline: 2px solid #ead1ff;
+}
+button {
+  cursor: pointer;
+}
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 43px;
+  padding: 7px 18px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--action);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    background-color 230ms var(--ease),
+    color 230ms var(--ease),
+    transform 270ms var(--ease),
+    box-shadow 270ms var(--ease);
+}
+@media (hover: hover) {
+  button:hover:not(:disabled),
+  .button:hover {
+    background: #ffffff36;
+    text-decoration: none;
+  }
+}
+button:active:not(:disabled),
+.button:active {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.secondary,
+.button.secondary {
+  background: #ffffff0c;
+  color: var(--ink);
+  border: 0;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  button.secondary:hover:not(:disabled),
+  .button.secondary:hover {
+    background: #ffffff1c;
+    box-shadow: none;
+  }
+}
+button.danger {
+  background: #f9617d10;
+  color: var(--red);
+  border: 0;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  button.danger:hover:not(:disabled) {
+    background: #f9617d24;
+    box-shadow: none;
+  }
+}
+button.small,
+.button.small {
+  min-height: 36px;
+  padding: 6px 13px;
+  gap: 7px;
+  font-size: 12px;
+}
+.grain-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: #000;
+  contain: strict;
+  transform: translateZ(0);
+}
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 550;
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .text-link:hover {
+    text-decoration: underline;
+  }
+}
+.skip-link {
+  position: fixed;
+  z-index: 5;
+  top: 12px;
+  left: 12px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: #24202d;
+  color: #fff;
+  transform: translateY(-160%);
+}
+.skip-link:focus {
+  transform: none;
+}
+.app {
+  --nav-width: 222px;
+  --nav-gap: 36px;
+  --shell-inset: 24px;
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--nav-gap);
+  row-gap: 38px;
+  width: 100%;
+  max-width: 1600px;
+  height: 100dvh;
+  overflow: hidden;
+  margin: 0 auto;
+  padding: 28px 0 0 var(--shell-inset);
+}
+.app-header {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+  min-height: 44px;
+  padding-right: 36px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.75px;
+  white-space: nowrap;
+}
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 34px;
+  border: 0;
+  color: #fff;
+  background: transparent;
+}
+.workspace-location {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 550;
+  text-shadow: 0 1px 8px #000;
+}
+.workspace-location > span:first-child,
+.workspace-location > svg {
+  color: #ffffff99;
+}
+/* Icon-only API guide / Sign out in the header, used on narrow screens. */
+.header-actions {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+button.icon-action,
+.button.icon-action {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  gap: 0;
+  border-radius: 15px;
+  background: #ffffff17;
+  color: #ece8f2;
+  box-shadow: none;
+  transition:
+    background-color 180ms var(--ease),
+    transform 180ms var(--ease);
+}
+button.icon-action:active:not(:disabled),
+.button.icon-action:active {
+  transform: scale(0.9);
+  background: #ffffff2e;
+}
+@media (hover: hover) {
+  button.icon-action:hover:not(:disabled),
+  .button.icon-action:hover {
+    background: #ffffff36;
+    color: #fff;
+  }
+}
+.sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  padding-bottom: 36px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.sidebar nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 20px;
+  color: #e0dce8;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 46px;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px #000;
+  transition:
+    background-color 230ms var(--ease),
+    color 230ms var(--ease),
+    transform 270ms var(--ease);
+}
+.sidebar nav .nav-link {
+  min-height: 46px;
+}
+.nav-link svg {
+  flex-shrink: 0;
+}
+/* The label reserves the width of its bold (active) form, so selecting a
+   page never resizes its pill or pushes its neighbours. */
+.nav-label {
+  display: inline-flex;
+  flex-direction: column;
+}
+.nav-label::after {
+  content: attr(data-label);
+  content: attr(data-label) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+@media (hover: hover) {
+  .nav-link:hover,
+  button.nav-link:hover:not(:disabled) {
+    background: #ffffff12;
+    color: #fff;
+    box-shadow: none;
+    text-decoration: none;
+  }
+}
+@media (hover: hover) {
+  .sidebar nav .nav-link:hover {
+    background: #ffffff12;
+    box-shadow: none;
+  }
+}
+.sidebar nav .nav-link.active {
+  color: #fff;
+  background: #ffffff1c;
+  font-weight: 600;
+}
+/* Sidebar footer (owner's Paper edit): API guide sits on the account
+   divider; the account text and the Sign out row keep 10px each (the
+   card-edge spacing). Footer links use 10px padding and icon gap. */
+.sidebar-bottom {
+  margin-top: auto;
+  display: grid;
+  gap: 0;
+}
+.sidebar-bottom > .nav-link {
+  gap: 10px;
+  padding-block: 10px;
+  background: transparent;
+}
+@media (hover: hover) {
+  .sidebar-bottom > .nav-link:hover {
+    background: #ffffff12;
+  }
+}
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  color: #fff;
+  text-shadow: 0 1px 8px #000;
+}
+@media (hover: hover) {
+  .account-row:hover {
+    background: #ffffff12;
+    text-decoration: none;
+  }
+}
+.account-row > div {
+  min-width: 0;
+}
+.account-row strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.account-row div > span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+button.sign-out {
+  width: 100%;
+}
+/* The main column scrolls on its own, from just under the breadcrumb to the
+   window's right edge (also past the centred max-width), so its scrollbar sits
+   on the window edge. Content fades out just below the breadcrumb. */
+.main {
+  --fade-end: 56px;
+  --wide: max(0px, (100vw - 1600px) / 2);
+  grid-column: 2;
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: 0 calc(-1 * var(--wide)) 0 -20px;
+  padding: 82px calc(28px + var(--wide)) 36px 20px;
+  contain: layout style;
+}
+.main::-webkit-scrollbar-track {
+  margin-top: var(--fade-end);
+  margin-bottom: 12px;
+}
+.main:focus {
+  outline: none;
+}
+.content {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 84px;
+  margin-bottom: 30px;
+  text-shadow: 0 1px 10px #0008;
+}
+h1 {
+  margin: 0 0 9px;
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.15;
+  font-weight: 450;
+  letter-spacing: -1.35px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.35px;
+}
+h3 {
+  margin: 0 0 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+p {
+  margin: 0 0 14px;
+}
+.page-heading p {
+  margin: 0;
+  font-size: 14px;
+}
+.muted {
+  color: var(--muted);
+}
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+.panel {
+  --panel-pad: 28px;
+  padding: var(--panel-pad);
+  margin-bottom: 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.panel.flush {
+  padding: 0;
+  overflow: hidden;
+}
+/* --pad-x and --gap drive both the layout and the list checkbox hit area. */
+.list-row {
+  --pad-x: 28px;
+  --gap: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: 21px var(--pad-x);
+  border-bottom: 1px solid var(--line);
+  transition: background-color 230ms var(--ease);
+}
+.list-row:last-child {
+  border-bottom: 0;
+}
+@media (hover: hover) {
+  a.list-row:hover,
+  .delivery-list-row:hover {
+    background: #ffffff07;
+    text-decoration: none;
+  }
+}
+.list-row.selected,
+.list-row.selected:hover {
+  background: #ffffff0e;
+}
+.list-row > svg {
+  flex-shrink: 0;
+  color: #b1a9bd;
+}
+.row-main {
+  min-width: 0;
+}
+.row-title {
+  margin: 6px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.row-preview {
+  max-width: 640px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+}
+.row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.tag,
+.token-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 9px;
+  color: #d9d5e0;
+  background: #ffffff0d;
+  font-size: 10px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.id,
+code {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+.id {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.empty {
+  padding: 72px 24px 78px;
+  text-align: center;
+}
+.empty-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 19px;
+  border-radius: 18px;
+  color: var(--accent);
+  background: transparent;
+}
+.empty h2 {
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.empty p {
+  max-width: 340px;
+  margin: 0 auto 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty .text-link {
+  font-size: 12px;
+}
+.stack {
+  display: grid;
+  gap: 22px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+label {
+  display: grid;
+  gap: 8px;
+  color: #e4e0ec;
+  font-size: 12px;
+  font-weight: 550;
+}
+.optional {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+  min-height: 46px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: #202026;
+  font-size: 14px;
+  color-scheme: dark;
+  transition:
+    background-color 230ms var(--ease),
+    box-shadow 230ms var(--ease);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #a6a1af;
+  font-weight: 400;
+  opacity: 1;
+}
+@media (hover: hover) {
+  input:not([type="checkbox"]):hover:not(:disabled):not(:focus),
+  select:hover:not(:disabled):not(:focus),
+  textarea:hover:not(:disabled):not(:focus) {
+    background: #27272e;
+  }
+}
+input:not([type="checkbox"]):focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  background: #2d2935;
+  box-shadow: none;
+}
+textarea {
+  min-height: 260px;
+  resize: vertical;
+  font-weight: 400;
+  line-height: 1.7;
+}
+input[type="file"] {
+  padding: 18px;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+input::file-selector-button {
+  margin-right: 12px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: #ffffff14;
+  cursor: pointer;
+}
+.help {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+.form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.form-footer > .help {
+  max-width: 340px;
+}
+.notice {
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  border: 0;
+  border-radius: 20px;
+  color: #ddd8e6;
+  background: #1b1920e8;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.notice.error {
+  color: #ffc0cd;
+  background: #35141fe8;
+}
+.form-status {
+  block-size: 3lh;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+.form-status.error {
+  color: #ffc0cd;
+}
+.account-heading p {
+  display: block;
+  overflow-wrap: anywhere;
+}
+/* Keep the account column on the window centreline until it reaches the navigation. */
+.content:has(> .account-cards) {
+  max-width: none;
+}
+.account-heading {
+  max-width: 1240px;
+  margin-inline: auto;
+}
+.account-cards {
+  max-width: 640px;
+  margin-inline: auto;
+}
+@media (min-width: 721px) {
+  .account-cards {
+    margin-inline-start: max(
+      0px,
+      calc(min(50vw, 800px) - 320px - var(--nav-width) - var(--nav-gap) - var(--shell-inset))
+    );
+  }
+}
+.account-panel .form-status {
+  block-size: auto;
+}
+.account-panel .form-status:empty {
+  position: absolute;
+}
+/* One line of controls of one height; the text below it always holds its place. */
+.account-zone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-zone > .select {
+  flex: 1;
+  min-width: 0;
+}
+.account-zone > button {
+  min-height: 46px;
+}
+.account-zone + .form-status {
+  block-size: 1lh;
+  margin-top: 8px;
+}
+@media (max-width: 720px) {
+  .account-zone + .form-status {
+    block-size: 2lh;
+  }
+}
+.account-password-help {
+  color: var(--muted);
+  font-size: 12px;
+}
+.account-usage {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.account-usage > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.account-usage dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.account-storage {
+  position: relative;
+  padding-bottom: 12px;
+}
+.account-storage meter {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+.account-storage meter::-webkit-meter-bar {
+  border: 0;
+  background: transparent;
+}
+.account-storage meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.account-storage meter::-moz-meter-bar {
+  background: var(--accent);
+}
+.account-load-error {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-top: 8px;
+}
+.account-load-error[hidden] {
+  display: none;
+}
+.notice.secret {
+  padding: 24px;
+  background: #251b32ed;
+}
+.notice.secret strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.notice.secret input {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.file-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-row:last-child {
+  border-bottom: 0;
+}
+.message {
+  min-height: 120px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.85;
+}
+/* Sender → recipient on the left, dates on the right (Edited adds a second
+   line). Space above and below the divider is equal once the message's
+   taller line height is counted (its first line carries ~6px of leading). */
+.delivery-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding-bottom: 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.delivery-meta-route {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+}
+.delivery-meta-route strong {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.delivery-meta-route svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.delivery-meta-dates {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.delivery-meta-dates > span {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.delivery-meta-dates .label {
+  color: #8f8a99;
+}
+.delivery-meta-dates time {
+  color: #d9d5e0;
+}
+/* Detail pages: "← Deliveries" sits a little above the content start so the
+   title below it lands exactly where list pages put their title; actions sit
+   to the title's right. On narrow screens the title comes first and the back
+   link and actions share the row below it (see the 720px block). */
+.detail-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "back back" "title actions";
+  align-items: center;
+  column-gap: 10px;
+  margin: -24px 0 12px;
+  text-shadow: 0 1px 10px #0008;
+}
+.detail-heading > .back {
+  grid-area: back;
+  margin-bottom: 21px;
+}
+.detail-heading > h1 {
+  grid-area: title;
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.15;
+}
+.detail-heading > .actions {
+  grid-area: actions;
+  justify-content: flex-end;
+}
+/* Heading actions look and respond like the header's icon buttons. */
+.detail-heading > .actions > button {
+  background: #ffffff17;
+  color: #ece8f2;
+}
+@media (hover: hover) {
+  .detail-heading > .actions > button:hover:not(:disabled) {
+    background: #ffffff36;
+    color: #fff;
+  }
+}
+.detail-heading > .actions > button:active:not(:disabled) {
+  background: #ffffff2e;
+}
+.back {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .back:hover {
+    color: var(--accent);
+  }
+}
+.two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 20px;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 20px;
+}
+.section-heading h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.agent-directory {
+  padding: 26px 28px 4px;
+  background: var(--paper);
+  border-radius: var(--radius);
+}
+.agent-entry {
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.agent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.agent-heading h2 {
+  font-size: 18px;
+  font-weight: 550;
+}
+.agent-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.agent-identity h2 {
+  overflow-wrap: anywhere;
+}
+.agent-registration {
+  position: sticky;
+  top: 24px;
+}
+.registration-heading {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+  margin-bottom: 4px;
+}
+.registration-heading h2 {
+  margin-bottom: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+}
+.section-symbol {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: #fff;
+  background: transparent;
+}
+.agent-registration > .help {
+  padding: 0 12px;
+}
+.agent-access {
+  border-top: 1px solid var(--line);
+}
+.agent-access summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 11px 4px;
+  border-radius: 14px;
+  cursor: pointer;
+  list-style: none;
+  color: #c4bece;
+  font-size: 12px;
+  user-select: none;
+  transition:
+    background-color 230ms var(--ease),
+    color 230ms var(--ease);
+}
+@media (hover: hover) {
+  .agent-access summary:hover {
+    color: #fff;
+    background: #ffffff06;
+  }
+}
+.agent-access summary::-webkit-details-marker {
+  display: none;
+}
+.agent-access summary > svg:last-child {
+  margin-left: auto;
+  transition: rotate 230ms var(--ease);
+}
+.agent-access[open] summary > svg:last-child {
+  rotate: 90deg;
+}
+.agent-access-content {
+  padding: 10px 4px 18px;
+}
+.agent-access-content .actions {
+  padding-top: 4px;
+}
+.token-count {
+  margin-left: 4px;
+  padding: 2px 7px;
+}
+.token-count[data-state="active"] {
+  color: #ead2ff;
+  background: #d5a2ff14;
+}
+.token-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.agent-access .token-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+/* Native details retains keyboard support; only the open content transitions. */
+@supports (interpolate-size: allow-keywords) {
+  .agent-access::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height 230ms var(--ease),
+      opacity 230ms var(--ease),
+      content-visibility 230ms allow-discrete;
+  }
+  .agent-access[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+.compose-form {
+  max-width: 880px;
+}
+.attachment-area {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.attachment-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.attachment-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 43px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 24px;
+  background: #ffffff0c;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 230ms var(--ease);
+}
+@media (hover: hover) {
+  .attachment-trigger:hover {
+    background: #ffffff1c;
+  }
+}
+.attachment-area:has(input:focus-visible) .attachment-trigger {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.attachment-area:has(input:disabled) .attachment-trigger {
+  opacity: 0.5;
+  cursor: wait;
+}
+.selected-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.selected-file:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.selected-file > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 13px;
+}
+.selected-file small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+button.icon-button {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: var(--muted);
+  background: transparent;
+  margin-left: auto;
+}
+@media (hover: hover) {
+  button.icon-button:hover:not(:disabled) {
+    background: #ffffff14;
+    color: var(--ink);
+    box-shadow: none;
+  }
+}
+.delivery-list-heading,
+.delivery-list-row {
+  --pad-x: 28px;
+  --gap: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 155px;
+  gap: var(--gap);
+  align-items: center;
+}
+.delivery-list-heading {
+  position: relative;
+  min-height: 54px;
+  padding: 0 var(--pad-x);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.delivery-list-row {
+  position: relative;
+  min-height: 80px;
+  padding-block: 16px;
+}
+.delivery-list-heading.selectable,
+.delivery-list-row.selectable {
+  grid-template-columns: var(--box) minmax(0, 1fr) 120px 155px;
+}
+/* The title link stretches over the whole row; the checkbox sits above it. */
+.row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.row-link:focus-visible {
+  outline: none;
+}
+.delivery-list-row:has(.row-link:focus-visible) {
+  box-shadow: inset 0 0 0 2px #ead1ff;
+}
+/* Owner selection: a checkbox column, and a bar that swaps in a delete action. */
+/* List selection checkbox, drawn by us so it matches the done circle: the
+   same 1.5px ring (white 40%) and faint fill (white 4%); filled with the
+   accent and a dark check (or dash when partly selected) once chosen. */
+.select-box {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: var(--box);
+  height: var(--box);
+  min-height: var(--box);
+  padding: 0;
+  margin: 0;
+  flex: 0 0 auto;
+  border: 1.5px solid #ffffff66;
+  border-radius: 4px;
+  background: #ffffff0a center / 72% no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease),
+    border-color 180ms var(--ease);
+}
+.select-box:checked,
+.select-box:indeterminate {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+.select-box:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1422' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.select-box:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1422' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+}
+@media (hover: hover) {
+  .select-box:hover:not(:checked):not(:indeterminate):not(:disabled) {
+    background-color: #ffffff1a;
+  }
+}
+.select-box:focus-visible {
+  outline: 2px solid #ead1ff;
+  outline-offset: 2px;
+}
+.select-box:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* Hit area for list selection checkboxes only: the row's full height, from its
+   left edge to halfway across the gap after the checkbox. It is computed from
+   the row's own padding and gap, so it never reaches the next control or row. */
+.select-hit {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: var(--box);
+  cursor: pointer;
+}
+.select-hit::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--pad-x) + var(--box) + var(--gap) / 2);
+  cursor: pointer;
+}
+.list-toolbar {
+  --pad-x: 28px;
+  --gap: 16px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  min-height: 54px;
+  padding: 0 var(--pad-x);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.list-toolbar-label {
+  flex: 1;
+}
+.heading-count {
+  display: none;
+}
+.list-toolbar-selected {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 11px;
+}
+.list-toolbar .danger,
+.list-toolbar-selected .danger,
+.list-toolbar-selected .secondary {
+  min-height: 32px;
+  padding: 4px 12px;
+}
+.list-toolbar-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.delivery-list-row .row-title {
+  margin: 0 0 5px;
+  font-size: 15px;
+}
+.delivery-list-row .row-preview {
+  width: 100%;
+  max-width: 100%;
+  font-size: 12px;
+}
+.delivery-route {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.delivery-route > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.delivery-route > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.delivery-route svg {
+  flex-shrink: 0;
+}
+.delivery-date {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.row-title .edited-tag {
+  margin-left: 8px;
+}
+.delivery-date .edited-tag {
+  display: none;
+}
+.delivery-reference {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0 0 16px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.delivery-reference .id {
+  margin-left: auto;
+  font-size: 10px;
+}
+.mailbox-tabs {
+  display: flex;
+  gap: 5px;
+  margin: -6px 0 24px;
+}
+.mailbox-tabs button[aria-pressed="true"] {
+  background: #ffffff24;
+  color: #fff;
+}
+.mailbox-tabs:has(.memo-edit-hint) {
+  flex-wrap: wrap;
+}
+.memo-edit-hint {
+  align-self: center;
+  margin-inline: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.memo-toolbar .list-toolbar-selected {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 6px;
+}
+.memo-toolbar .list-toolbar-buttons {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.memo-feedback {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(460px, 100% - 32px);
+  pointer-events: none;
+}
+.memo-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 18px;
+  background: #282531;
+  color: var(--ink);
+  border: 1px solid #ffffff24;
+  border-radius: 24px;
+  box-shadow: 0 8px 32px #0008;
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.memo-toast > svg {
+  flex: none;
+  color: var(--accent);
+}
+.memo-toast button {
+  flex: none;
+  margin-left: auto;
+}
+.memo-toast button.small {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.memo-toast.error {
+  color: var(--red);
+  margin-top: 8px;
+}
+.note-composer {
+  margin-bottom: 26px;
+}
+:is(.note-composer, .note-edit) {
+  grid-template-columns: minmax(0, 1fr);
+}
+:is(.note-composer, .note-edit) textarea {
+  overflow-wrap: anywhere;
+}
+:is(.note-composer, .note-edit) > .form-status {
+  block-size: auto;
+}
+:is(.note-composer, .note-edit) > .form-status:empty {
+  position: absolute;
+}
+textarea.short {
+  min-height: 90px;
+}
+.note-row {
+  --gap: 16px;
+  position: relative;
+  align-items: center;
+  justify-content: flex-start;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+.note-row.memo {
+  contain-intrinsic-size: auto 140px;
+}
+.note-row.editing,
+.note-row.dragging {
+  content-visibility: visible;
+  contain: none;
+}
+.note-row .row-main {
+  flex: 1;
+}
+.note-row .row-title {
+  margin-top: 0;
+}
+.note-row.done .row-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.note-row .row-preview {
+  white-space: pre-wrap;
+  overflow: visible;
+  max-width: 100%;
+}
+.note-row.todo .row-preview {
+  overflow-wrap: anywhere;
+}
+.note-body {
+  margin: 4px 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #d5cedf;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.note-row .row-meta {
+  margin-top: 6px;
+  column-gap: 6px;
+}
+.note-attribution {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.note-row .notice {
+  margin: 10px 0 0;
+}
+/* Done is a round toggle so it never reads as the square selection box. It
+   sits 10px from its text (--toggle-gap), closer than the row's gap to the
+   selection box, because the toggle is this item's own state while the box
+   is a list-wide selection tool. */
+.note-row {
+  --toggle-gap: 10px;
+}
+button.done-toggle {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin-right: calc(var(--toggle-gap) - var(--gap));
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1.5px solid #ffffff66;
+  background: #ffffff0a;
+  box-shadow: none;
+  color: transparent;
+}
+@media (hover: hover) {
+  button.done-toggle:hover:not(:disabled) {
+    background: #ffffff1a;
+    color: #ffffff70;
+  }
+}
+button.done-toggle[aria-checked="true"],
+button.done-toggle[aria-checked="true"]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: none;
+  color: #1b1422;
+}
+/* Done toggle hit area: the row's full height, out to half of each gap beside
+   it (or to the row's left edge when it is the first control). It meets the
+   selection hit area without overlapping. No press transform, so the area stays put. */
+button.done-toggle:active:not(:disabled) {
+  transform: none;
+}
+button.done-toggle::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--pad-x) + 22px + var(--toggle-gap) / 2);
+}
+.note-row:has(.select-hit) button.done-toggle::before {
+  left: calc(var(--pad-x) + var(--box) + var(--gap) / 2);
+  width: calc(var(--gap) / 2 + 22px + var(--toggle-gap) / 2);
+}
+.list-toolbar + .list-row {
+  border-top: 0;
+}
+/* Draggable to-do rows: a grab cursor on the row itself (controls keep theirs),
+   and the lifted row floats above its neighbours while they slide. */
+.note-row.sortable {
+  cursor: grab;
+  touch-action: manipulation;
+}
+.note-row.sortable:focus-visible {
+  outline: 2px solid #ead1ff;
+  outline-offset: -2px;
+}
+.note-row.dragging {
+  z-index: 3;
+  cursor: grabbing;
+  background: #26232e;
+  box-shadow: 0 10px 30px #0008;
+  border-bottom-color: transparent;
+}
+.note-row.editing {
+  align-items: flex-start;
+}
+/* Web addresses in saved text: the full address in the accent colour (visited
+   too), a faint 1px underline that sharpens on hover, wrapping anywhere so a
+   long address never widens the row. Not draggable, so a press-and-move
+   selects text. A done title's line-through still runs through them. */
+.auto-link,
+.auto-link:visited {
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  -webkit-user-drag: none;
+  transition: text-decoration-color 160ms var(--ease);
+}
+@media (hover: hover) {
+  .auto-link:hover {
+    text-decoration-color: var(--accent);
+  }
+}
+.auto-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* The edit note belongs to the fields above it, not to the buttons: no
+   paragraph margin on top of the form's gap, and it sits a little closer up. */
+.delivery-edit > .help {
+  margin: -6px 0 0;
+}
+.field {
+  display: grid;
+  gap: 8px;
+  color: #e4e0ec;
+  font-size: 12px;
+  font-weight: 550;
+}
+/* Dropdown: a field-styled trigger with a clear chevron, and a designed list
+   that opens directly below it (instead of the platform popup). */
+.select {
+  position: relative;
+}
+button.select-trigger {
+  width: 100%;
+  min-height: 46px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 12px 14px;
+  border-radius: var(--radius-control);
+  background: #202026;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+button.select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  button.select-trigger:hover:not(:disabled) {
+    background: #27272e;
+  }
+}
+button.select-trigger:active:not(:disabled) {
+  transform: none;
+}
+.select.open button.select-trigger,
+button.select-trigger:focus-visible {
+  background: #2d2935;
+}
+.select-placeholder {
+  color: #a6a1af;
+}
+.select-chevron {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: #d6d0df;
+  transition: transform 180ms var(--ease);
+}
+.select.open .select-chevron {
+  transform: rotate(180deg);
+}
+.select-required {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.select-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 18px;
+  background: #26232d;
+  box-shadow:
+    0 16px 40px #000b,
+    inset 0 0 0 1px #ffffff14;
+  animation: select-in 140ms var(--ease);
+}
+/* A long list keeps its filter box in place above the scrolling options. */
+.select-list.filtered {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow: hidden;
+}
+.select-list.filtered > input {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.select-list.filtered > input:focus-visible {
+  outline: 2px solid #ead1ff;
+  outline-offset: -2px;
+}
+.select-list.filtered > ul {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.select-none {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.select-option > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.select-option > svg {
+  flex: 0 0 auto;
+}
+.select-detail {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: #e4e0ec;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.select-option.active {
+  background: #ffffff12;
+  color: #fff;
+}
+.select-option[aria-selected="true"] {
+  color: var(--accent);
+}
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+label.due-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  cursor: pointer;
+}
+label.due-toggle input {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.due-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.due-fields input {
+  width: 76px;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.due-fields input.year {
+  width: 92px;
+}
+.due-fields .gap {
+  width: 10px;
+}
+.note-actions {
+  flex-wrap: nowrap;
+}
+.note-edit {
+  width: 100%;
+}
+.tag.overdue {
+  color: var(--red);
+  background: #f9617d1c;
+}
+.due-badge {
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.due-dday {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.due-badge.overdue {
+  color: #ffd0d8;
+  background: #f9617d2e;
+  box-shadow: inset 0 0 0 1px #f9617d40;
+}
+.due-badge.today {
+  color: #f3dcff;
+  background: #c57dff29;
+  box-shadow: inset 0 0 0 1px #e5bcff42;
+}
+.due-badge.soon {
+  color: #ffe2a8;
+  background: #f5b64224;
+  box-shadow: inset 0 0 0 1px #f5b6423d;
+}
+.due-badge.normal {
+  color: #e2dfeb;
+  background: #ffffff14;
+}
+.due-badge.done {
+  color: var(--muted);
+  background: #ffffff0a;
+  opacity: 0.85;
+}
+/* Memos can be long, so their controls sit on the title's first line: each
+   control's centre is on that line's centre (not its top). */
+.note-row.memo {
+  --title-line: calc(14px * 1.55);
+  align-items: flex-start;
+}
+.note-row.memo > .select-hit {
+  height: var(--title-line);
+}
+.note-row.memo > .note-actions {
+  margin-top: calc((var(--title-line) - 36px) / 2);
+}
+/* Row actions: text buttons here, small stacked icons on narrow screens. */
+.row-action > svg {
+  display: none;
+}
+/* Text areas grow with their content instead of scrolling inside the page. */
+textarea.grow {
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+}
+textarea.grow.short {
+  min-height: 90px;
+}
+/* A year that is the current one can be dropped where space is tight. */
+.date-year {
+  white-space: nowrap;
+}
+.when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* Image attachments: a fixed-height strip that scrolls sideways and fades out
+   at the card's edges. It bleeds to the card edge so images pass under the fade. */
+.image-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--panel-pad, 28px)) 6px;
+  padding: 2px var(--panel-pad, 28px) 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--panel-pad, 28px);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--panel-pad, 28px),
+    #000 calc(100% - var(--panel-pad, 28px)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--panel-pad, 28px),
+    #000 calc(100% - var(--panel-pad, 28px)),
+    transparent 100%
+  );
+}
+.image-strip::-webkit-scrollbar-track {
+  margin-inline: var(--panel-pad, 28px);
+}
+@media (hover: none) {
+  .image-strip {
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .image-strip::-webkit-scrollbar {
+    display: none;
+  }
+}
+button.image-thumb {
+  flex: 0 0 auto;
+  display: block;
+  height: 136px;
+  min-height: 0;
+  min-width: 96px;
+  max-width: 260px;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff0d;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+button.image-thumb.loading {
+  width: 136px;
+}
+button.image-thumb img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 260px;
+  min-width: 96px;
+  object-fit: cover;
+}
+@media (hover: hover) {
+  button.image-thumb:hover:not(:disabled) {
+    background: #ffffff0d;
+    box-shadow: inset 0 0 0 1px #ffffff30;
+  }
+  button.image-thumb:hover img {
+    opacity: 0.9;
+  }
+}
+button.image-thumb:active:not(:disabled) {
+  background: #ffffff0d;
+  transform: scale(0.98);
+}
+.image-thumb-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+button.image-thumb-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: #141418d9;
+  color: #fff;
+  box-shadow:
+    0 2px 8px #0008,
+    inset 0 0 0 1px #ffffff24;
+}
+.image-thumb-wrap button:focus-visible {
+  outline-offset: -2px;
+}
+.image-thumb-status {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 0 0 16px 16px;
+  background: #141418e8;
+  color: #fff;
+  font-size: 11px;
+  text-align: center;
+  pointer-events: none;
+}
+.image-thumb-status button {
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  button.image-thumb-remove:hover:not(:disabled) {
+    background: #35141fe8;
+    color: var(--red);
+  }
+}
+.note-row:not(.editing) .image-strip {
+  margin: 8px 0 4px;
+  padding: 2px 0 8px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.note-row:not(.editing) button.image-thumb {
+  height: 96px;
+  min-width: 72px;
+  max-width: 190px;
+  border-radius: 14px;
+}
+.note-row:not(.editing) button.image-thumb img {
+  max-width: 190px;
+  min-width: 72px;
+}
+.note-details-images {
+  margin-top: 10px;
+}
+:is(.note-row, .note-details-images) .image-strip {
+  overflow-y: hidden;
+}
+.image-strip + div > .file-row:first-child {
+  border-top: 1px solid var(--line);
+}
+/* A memo's files in its form: a header row (label + Attach), previews, rows. */
+.memo-files {
+  display: grid;
+}
+.memo-files-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #e4e0ec;
+  font-size: 12px;
+  font-weight: 550;
+}
+.memo-files-head + .image-strip {
+  margin-top: 12px;
+}
+.memo-files-head + .selected-file {
+  margin-top: 4px;
+}
+.attachment-trigger.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* The preview strip bleeds to the edge of whatever holds the form. */
+.note-row.editing {
+  --panel-pad: var(--pad-x);
+}
+/* Full-screen image viewer. */
+/* touch-action: none hands pinch and drag to the viewer instead of zooming the page. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #000000eb;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: viewer-in 160ms var(--ease);
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+}
+@keyframes viewer-in {
+  from {
+    opacity: 0;
+  }
+}
+.viewer:focus {
+  outline: none;
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) 16px 10px;
+  color: #e8e4ee;
+  font-size: 13px;
+}
+.viewer-bar > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-bar small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+/* The image keeps a margin on every side: 72px beside it on wide screens
+   (room for the arrows), 20px on narrow ones, 12px above and below. */
+.viewer-stage {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  padding: 12px 72px;
+  overflow: hidden;
+}
+.viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 14px;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: center;
+  transition: transform 220ms var(--ease);
+  will-change: transform;
+}
+.viewer-stage img.zoomed {
+  cursor: grab;
+}
+.viewer-stage img.zoomed:active {
+  cursor: grabbing;
+}
+.viewer-stage > button {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+.viewer-stage > button.prev {
+  left: 14px;
+}
+.viewer-stage > button.next {
+  right: 14px;
+}
+@media (hover: none) {
+  .viewer-stage > button.prev,
+  .viewer-stage > button.next {
+    display: none;
+  }
+}
+.viewer-count {
+  padding: 12px 16px max(18px, env(safe-area-inset-bottom));
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* Header for pages outside the workspace (guide, login, share). Same geometry
+   as .app/.app-header at every width, so the logo never moves between pages. */
+.top-bar {
+  --top: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 1600px;
+  min-height: calc(var(--top) + 44px);
+  margin: 0 0 0 max(0px, (100vw - 1600px) / 2);
+  padding: var(--top) 36px 0 24px;
+}
+/* Centred on the viewport (100vw) like the workspace, so a page scrollbar on
+   long pages does not shift the logo. */
+/* Pages outside the workspace never scroll the window: the header stays put
+   and only .page-scroll scrolls (scrollbar on the window edge, over the
+   background). The window never gains a scrollbar, so nothing shifts. */
+.page-shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.page-shell > .top-bar {
+  flex: none;
+}
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+}
+.page-scroll::-webkit-scrollbar-track {
+  margin-top: 28px;
+  margin-bottom: 12px;
+}
+.public {
+  max-width: 880px;
+  min-width: 0;
+  padding: 64px 32px 80px;
+  margin: 0 auto;
+}
+.public h1 {
+  font-size: 40px;
+  line-height: 1.15;
+  margin-bottom: 20px;
+}
+.public h2 {
+  margin-top: 38px;
+  margin-bottom: 14px;
+  font-size: 18px;
+}
+.public p,
+.public li {
+  color: #d5cedf;
+  font-size: 14px;
+  line-height: 1.85;
+}
+.public pre {
+  padding: 22px 24px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  color: #eee9f5;
+  overflow: auto;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.9;
+}
+.public code,
+.code {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.9em;
+}
+.public p code,
+.public li code,
+.public td code {
+  overflow-wrap: anywhere;
+}
+.public .panel {
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.login-scroll {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+.login-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .login-guide:hover {
+    color: var(--accent);
+  }
+}
+.login {
+  width: 100%;
+  max-width: 424px;
+  margin: auto;
+  padding: 72px 22px;
+}
+.login-symbol {
+  width: 26px;
+  height: 30px;
+  margin-bottom: 25px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: transparent;
+}
+.login h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+}
+.login > .muted {
+  font-size: 14px;
+  margin-bottom: 32px;
+}
+.login form {
+  gap: 22px;
+}
+.login .login-remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.login .login-remember input {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  border-radius: 4px;
+}
+.login form > :is(button, .login-submit) {
+  width: 100%;
+  margin-top: 5px;
+  min-height: 46px;
+}
+.login-tabs {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.login-feedback .form-status {
+  block-size: 2lh;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.login input:not([type="checkbox"]):focus-visible,
+.account-panel input:focus-visible {
+  outline: 2px solid #ead1ff;
+  outline-offset: 2px;
+}
+.password-input {
+  --password-text-size: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  border-radius: var(--radius-control);
+  background: #202026;
+}
+.password-field .password-input > input,
+.password-field .password-input > input:is(:hover, :focus) {
+  padding-block: 0;
+  background: transparent;
+}
+.password-field .password-input > input:focus-visible {
+  outline: none;
+}
+.password-input:has(> input:focus) {
+  background: #2d2935;
+}
+.password-input:has(> input:focus-visible) {
+  outline: 2px solid #ead1ff;
+  outline-offset: 2px;
+}
+.password-input > input::placeholder {
+  font-size: var(--password-text-size);
+}
+.password-input > input::-ms-reveal {
+  display: none;
+}
+button.password-toggle {
+  min-height: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--muted);
+}
+button.password-toggle:active:not(:disabled) {
+  background: #ffffff14;
+  color: var(--ink);
+}
+button.password-toggle:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .password-input:has(> input:hover:not(:disabled):not(:focus)) {
+    background: #27272e;
+  }
+  button.password-toggle:hover:not(:disabled) {
+    background: #ffffff14;
+    color: var(--ink);
+  }
+}
+.progress {
+  color: #d2cbdc;
+  font-size: 12px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+th,
+td {
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table-wrap {
+  overflow: auto;
+}
+/* Access log rows: the same side padding (content line) as the other lists.
+   One line per record: 30px delete button + 11px above and below = 52px. The
+   delete glyph ends on the content line (the button's 7px inset is pulled out). */
+.log-row {
+  --pad-x: 28px;
+  display: grid;
+  grid-template-columns: 116px 160px 200px minmax(0, 1fr) 84px 30px;
+  align-items: center;
+  column-gap: 16px;
+  padding: 11px var(--pad-x);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.log-row:last-child {
+  border-bottom: 0;
+}
+.log-head {
+  min-height: 46px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.log-when {
+  color: var(--muted);
+}
+.log-actor {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.log-action {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-delete {
+  display: flex;
+  justify-content: flex-end;
+}
+.log button.row-action {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  margin-right: -7px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--red);
+}
+.log button.row-action > svg {
+  display: block;
+}
+/* Monospace reads larger than the text beside it at the same size. */
+.log-row .id {
+  font-size: 10.5px;
+}
+.share-row .row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  white-space: nowrap;
+}
+/* On the narrowest phones a long state is cut short, so every row keeps its height. */
+.share-row .row-title .tag {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-row .row-meta .text-link {
+  font-size: 11px;
+}
+.share-row .row-meta .id {
+  font-size: 10.5px;
+}
+.tag.ended {
+  color: var(--muted);
+  background: #ffffff08;
+}
+.skeleton {
+  min-height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.footer-note {
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 11px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 28px 0;
+}
+.loading-dot {
+  animation: fade 1s infinite alternate;
+}
+@keyframes fade {
+  to {
+    opacity: 0.35;
+  }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* CreditTB's actual corner algorithm, shared by every shaped surface/control.
+   Older engines retain the radius fallback. */
+@supports (corner-shape: superellipse(1.55)) {
+  :where(
+    button,
+    .button,
+    input,
+    select,
+    textarea,
+    .select-list,
+    .select-option,
+    .brand-mark,
+    .nav-link,
+    .panel,
+    .agent-directory,
+    .section-symbol,
+    .token-count,
+    .empty-mark,
+    .notice,
+    .attachment-trigger,
+    .login-symbol,
+    .public pre,
+    .skip-link,
+    .agent-access summary,
+    .viewer-stage img
+  ) {
+    corner-shape: superellipse(1.55);
+  }
+  input::file-selector-button {
+    corner-shape: superellipse(1.55);
+  }
+  .note-row :where(button, .tag) {
+    corner-shape: round;
+  }
+}
+@media (min-width: 1500px) {
+  .top-bar {
+    --top: 32px;
+  }
+  .app {
+    --nav-gap: 48px;
+    padding-top: 32px;
+    row-gap: 48px;
+  }
+  .main {
+    padding-top: 92px;
+  }
+  .app-header {
+    gap: 48px;
+  }
+  .two-col {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 24px;
+  }
+}
+@media (max-width: 1100px) {
+  .app {
+    --nav-width: 184px;
+    --nav-gap: 24px;
+    --shell-inset: 20px;
+  }
+  .app-header {
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .app-header .brand,
+  .top-bar .brand {
+    gap: 8px;
+    font-size: 17px;
+  }
+  .top-bar {
+    padding-left: 20px;
+  }
+  .sidebar nav .nav-link {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .two-col {
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 16px;
+  }
+  .log-row {
+    --pad-x: 24px;
+    grid-template-columns: 104px 140px 170px minmax(0, 1fr) 76px 30px;
+    column-gap: 12px;
+  }
+  .agent-directory {
+    padding-inline: 22px;
+  }
+  .panel {
+    --panel-pad: 24px;
+  }
+  .agent-heading {
+    flex-wrap: wrap;
+  }
+  .delivery-list-heading,
+  .delivery-list-row {
+    grid-template-columns: minmax(0, 1fr) 92px 130px;
+    --gap: 14px;
+  }
+  .delivery-list-heading.selectable,
+  .delivery-list-row.selectable {
+    grid-template-columns: var(--box) minmax(0, 1fr) 92px 130px;
+  }
+}
+@media (max-width: 920px) {
+  .two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agents-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agent-registration {
+    position: static;
+  }
+  .registration-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .app-header {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+  .delivery-list-heading,
+  .delivery-list-row {
+    grid-template-columns: minmax(0, 1fr) 85px 120px;
+    --gap: 16px;
+  }
+  .delivery-list-heading.selectable,
+  .delivery-list-row.selectable {
+    grid-template-columns: var(--box) minmax(0, 1fr) 85px 120px;
+  }
+  /* Tablet (the owner's Paper "Tablet 820"): titles, tabs and card content
+     share one line 16px inside the card; rows are 16px on every side. */
+  .list-row,
+  .delivery-list-heading,
+  .list-toolbar,
+  .log-row {
+    --pad-x: 16px;
+  }
+  .list-row {
+    padding-block: 16px;
+  }
+  .panel {
+    --panel-pad: 16px;
+  }
+  .page-heading {
+    margin-bottom: 20px;
+    padding-inline: 16px;
+  }
+  .mailbox-tabs {
+    margin: 0 0 20px;
+    padding-inline: 16px;
+  }
+  .detail-heading {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 720px) {
+  /* --inset is the content line inside cards (checkboxes, row text); page
+     titles, tabs and detail rows line up with it. Cards sit 10px from the edge. */
+  .app {
+    --inset: 14px;
+    --box: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+    padding: 18px 10px 32px;
+  }
+  /* In this scrolling column nothing may shrink, or long pages squeeze the nav. */
+  .app > * {
+    flex-shrink: 0;
+  }
+  .page-shell {
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+  }
+  .page-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .app-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+  }
+  .app-header .brand {
+    font-size: 17px;
+  }
+  .workspace-location {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .workspace-location {
+    display: none;
+  }
+  .header-actions {
+    display: flex;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: visible;
+    gap: 0;
+  }
+  .sidebar {
+    margin-inline: 6px;
+  }
+  /* The nav scrolls sideways out to the screen edges and fades on the side
+     that has more items (data-more is set by the shell). */
+  .sidebar nav {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 4px 16px;
+    margin: -4px -16px;
+    scroll-padding-inline: 16px;
+  }
+  .sidebar nav::-webkit-scrollbar {
+    display: none;
+  }
+  .sidebar nav[data-more="end"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+  }
+  .sidebar nav[data-more="start"] {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent);
+  }
+  .sidebar nav[data-more="both"] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 44px,
+      #000 calc(100% - 44px),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 44px,
+      #000 calc(100% - 44px),
+      transparent
+    );
+  }
+  .sidebar nav .nav-link {
+    gap: 7px;
+    min-height: 40px;
+    padding: 9px 11px;
+    border-radius: 18px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .sidebar-bottom {
+    display: none;
+  }
+  .account-row {
+    display: none;
+  }
+  .main {
+    overflow: visible;
+    padding: 0;
+    margin: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .app-header {
+    padding-inline: 6px;
+  }
+  h1 {
+    font-size: 28px;
+    letter-spacing: -0.9px;
+  }
+  .page-heading {
+    min-height: 0;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-inline: var(--inset);
+  }
+  .page-heading h1 {
+    margin: 0;
+  }
+  .page-heading:not(.account-heading) p {
+    display: none;
+  }
+  .page-heading > .button {
+    gap: 5px;
+    padding: 7px 12px;
+    min-height: 38px;
+    font-size: 11px;
+  }
+  /* Detail titles take the full width; the back link and the icon actions
+     share the row below, on the same content line as the card. */
+  .detail-heading {
+    grid-template-areas: "title title" "back actions";
+    row-gap: 8px;
+    column-gap: 12px;
+    margin: 0 0 14px;
+    padding-inline: var(--inset);
+  }
+  .detail-heading > h1 {
+    font-size: 20px;
+    line-height: 1.3;
+    letter-spacing: -0.5px;
+  }
+  .detail-heading > .back {
+    margin: 0;
+    min-height: 40px;
+  }
+  .detail-heading > .actions {
+    gap: 6px;
+  }
+  button.collapse,
+  .button.collapse {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    gap: 0;
+    border-radius: 15px;
+  }
+  .collapse > .label {
+    display: none;
+  }
+  .detail-heading > .actions > button.collapse:active:not(:disabled) {
+    transform: scale(0.9);
+  }
+  /* Heading buttons end on the same line as the header's icon buttons
+     (6px inside the card edge); titles and links stay on the content line. */
+  .detail-heading > .actions,
+  .page-heading > .button,
+  .page-heading > button {
+    margin-right: calc(6px - var(--inset));
+  }
+  .file-row button.collapse {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    border-radius: 13px;
+  }
+  .mailbox-tabs {
+    margin: -2px 0 14px;
+    padding-inline: var(--inset);
+  }
+  .content > .actions {
+    padding-inline: var(--inset);
+  }
+  /* Every card is inset 16px on all sides on narrow screens. */
+  .panel {
+    --panel-pad: var(--inset);
+    padding: var(--panel-pad);
+    border-radius: 29px;
+  }
+  .panel.flush {
+    padding: 0;
+  }
+  .agent-directory {
+    padding: 16px var(--inset) 2px;
+    border-radius: 29px;
+  }
+  .agent-entry {
+    padding-block: 22px;
+  }
+  .agent-heading {
+    gap: 14px;
+  }
+  .agent-heading h2 {
+    font-size: 17px;
+  }
+  .agent-identity {
+    gap: 10px;
+  }
+  .agent-heading .small {
+    padding-inline: 11px;
+    font-size: 11px;
+  }
+  .list-row {
+    --pad-x: var(--inset);
+    --gap: 14px;
+    padding: 18px var(--pad-x);
+  }
+  /* Short rows (deliveries, to-dos, reminders) sit tighter; memos keep 18px. */
+  .delivery-list-row,
+  .note-row:not(.memo):not(.editing) {
+    padding-block: 12px;
+  }
+  .row-preview {
+    max-width: 65vw;
+  }
+  .row-meta {
+    gap: 6px;
+    font-size: 10px;
+  }
+  .date-year {
+    display: none;
+  }
+  /* Row actions become a narrow column of icons. Each hit area runs to the row edge. */
+  /* 4px between the text column and the icons (the icon's own 7px inset
+     makes 11px to the glyph), so the text keeps as much width as possible. */
+  .note-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-left: calc(4px - var(--gap));
+    margin-right: -7px;
+  }
+  /* The icon pair may reach 10px into the row's padding, so it never makes a
+     two-line row taller than its text. */
+  .note-row:not(.memo) > .note-actions {
+    margin-block: -10px;
+  }
+  button.row-action,
+  button.row-action.danger {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    gap: 0;
+    border-radius: 11px;
+    background: transparent;
+  }
+  button.row-action {
+    color: #d6d0df;
+  }
+  button.row-action.danger {
+    color: var(--red);
+  }
+  button.row-action > svg {
+    display: block;
+  }
+  button.row-action > .label {
+    display: none;
+  }
+  button.row-action::after {
+    content: "";
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    left: -2px;
+    right: calc(7px - var(--pad-x));
+  }
+  button.row-action:active:not(:disabled) {
+    background: #ffffff14;
+  }
+  /* Three in-flow 44px targets keep short memos tall enough for every action. */
+  .note-row.memo > .note-actions {
+    gap: 0;
+    margin: calc((var(--title-line) - 44px) / 2) calc(-1 * var(--pad-x)) 0 calc(-1 * var(--gap));
+  }
+  .note-row.memo button.row-action {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .note-row.memo button.row-action::after {
+    content: none;
+  }
+  .note-row.memo button.row-action:focus-visible {
+    outline-offset: -3px;
+  }
+  .memo-toolbar .list-toolbar-buttons button {
+    min-height: 36px;
+  }
+  .memo-toast button.small {
+    min-height: 44px;
+  }
+  button.row-action.danger:active:not(:disabled) {
+    background: #f9617d1c;
+  }
+  /* Editing in a card: the fields reach almost to the card edge and their
+     labels stay on the content line, so no box sits inside a padded box. */
+  .note-row.editing {
+    padding-inline: 6px;
+  }
+  .note-composer.wide-form {
+    padding-inline: 6px;
+    margin-bottom: 14px;
+  }
+  .delivery-edit.wide-form {
+    margin-inline: calc(6px - var(--panel-pad));
+  }
+  .wide-form > label:not(.due-toggle) > span:first-child,
+  .wide-form > .field > span:first-child,
+  .wide-form > label.due-toggle,
+  .wide-form > .help,
+  .wide-form .memo-files-head > span,
+  .wide-form .memo-files > .selected-file,
+  .wide-form > .progress {
+    padding-inline: calc(var(--inset) - 6px);
+  }
+  .note-row.editing,
+  .note-composer.wide-form {
+    --panel-pad: 6px;
+  }
+  .wide-form .stage-row {
+    padding-left: calc(var(--inset) - 6px);
+  }
+  .wide-form .reminder-rules > .rule-option,
+  .wide-form .reminder-rules > .rule-row,
+  .wide-form .reminder-rules > .rule-problem {
+    padding-left: calc(var(--inset) - 6px);
+  }
+  .due-fields {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .due-fields input,
+  .due-fields input.year {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  .due-fields input.year {
+    flex-grow: 1.45;
+  }
+  .due-fields .gap {
+    flex: none;
+    width: 4px;
+  }
+  button.image-thumb {
+    height: 120px;
+    min-width: 80px;
+    max-width: 210px;
+    border-radius: 16px;
+  }
+  button.image-thumb.loading {
+    width: 120px;
+  }
+  button.image-thumb img {
+    max-width: 210px;
+    min-width: 80px;
+  }
+  .image-strip {
+    gap: 8px;
+  }
+  .viewer-stage {
+    padding: 12px 20px;
+  }
+  .empty {
+    padding: 56px 18px;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .two-col {
+    gap: 16px;
+  }
+  .delivery-meta {
+    padding-bottom: 14px;
+    margin-bottom: 10px;
+  }
+  .wide-form {
+    gap: 16px;
+  }
+  .delivery-edit > .help {
+    margin: -4px 0 0;
+  }
+  .form-footer {
+    align-items: flex-start;
+  }
+  .form-footer > button {
+    width: 100%;
+  }
+  .token-row {
+    align-items: flex-start;
+  }
+  .top-bar {
+    --top: 18px;
+    min-height: calc(var(--top) + 40px);
+    padding-inline: 16px;
+  }
+  .top-bar .button {
+    min-height: 38px;
+    font-size: 11px;
+    padding-inline: 12px;
+  }
+  .public {
+    padding: 44px 16px 48px;
+  }
+  .public h1 {
+    font-size: 32px;
+  }
+  .public pre {
+    padding: 18px;
+  }
+  .login-scroll {
+    padding-bottom: 22px;
+  }
+  .login {
+    max-width: 404px;
+    padding: 64px 22px;
+  }
+  .login-guide {
+    font-size: 11px;
+  }
+  .delivery-list-heading {
+    display: none;
+  }
+  .delivery-list-heading.selectable {
+    --pad-x: var(--inset);
+    --gap: 14px;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .delivery-list-heading.selectable > span {
+    display: none;
+  }
+  .delivery-list-heading.selectable > span.heading-count {
+    display: block;
+    flex: 1;
+  }
+  .delivery-list-heading.selectable .list-toolbar-selected {
+    flex: 1;
+  }
+  .list-toolbar {
+    --pad-x: var(--inset);
+    --gap: 14px;
+    min-height: 44px;
+  }
+  .delivery-list-row.selectable {
+    --gap: 14px;
+    grid-template-columns: var(--box) minmax(0, 1fr) auto;
+  }
+  .delivery-list-row.selectable .select-hit {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .delivery-list-row.selectable .row-main {
+    grid-column: 2 / -1;
+  }
+  .delivery-list-row.selectable .delivery-route {
+    grid-column: 2;
+  }
+  .delivery-list-row.selectable .delivery-date {
+    grid-column: 3;
+  }
+  .delivery-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    --gap: 8px;
+    gap: 12px var(--gap);
+  }
+  .delivery-list-row .row-main {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  /* "Edited" sits left of the date on the bottom line; the title keeps it
+     for screen readers only. */
+  .row-title .edited-tag {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .delivery-date .edited-tag {
+    display: inline-flex;
+  }
+  .delivery-route {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .delivery-date {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    white-space: nowrap;
+    text-align: right;
+    font-size: 10px;
+  }
+  .delivery-reference {
+    padding-inline: var(--inset);
+  }
+  .delivery-reference .id {
+    width: 100%;
+    margin-left: 21px;
+  }
+  .page-heading:has(.id) {
+    align-items: flex-start;
+  }
+  .attachment-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  th,
+  td {
+    padding: 15px var(--inset);
+  }
+  /* Narrow: two lines per record — action and result, then when · actor ·
+     resource — with the delete icon centred on the right. */
+  .log-head {
+    display: none;
+  }
+  .log-row {
+    --pad-x: var(--inset);
+    grid-template-columns: auto auto minmax(0, 1fr) auto 30px;
+    grid-template-areas: "action action action result delete" "when actor resource . delete";
+    column-gap: 10px;
+    row-gap: 3px;
+    padding: 12px var(--pad-x);
+  }
+  .log-action {
+    grid-area: action;
+    font-weight: 550;
+  }
+  .log-result {
+    grid-area: result;
+  }
+  .log-delete {
+    grid-area: delete;
+  }
+  .log-when {
+    grid-area: when;
+  }
+  .log-actor {
+    grid-area: actor;
+  }
+  .log-resource {
+    grid-area: resource;
+  }
+  .log-when,
+  .log-actor {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .log-resource.none {
+    display: none;
+  }
+  /* Notes under a card start on the card's content line. */
+  .footer-note {
+    padding-inline: var(--inset);
+  }
+  .log-row .id {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::details-content {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* Press feedback, for touch and mouse alike. Each control shows its hover
+   colour the moment it is pressed (no fade-in, so quick taps register) and
+   eases back on release. Hover itself only applies where a pointer hovers,
+   so colours do not stick after a tap on touch screens. */
+button:active:not(:disabled),
+.button:active,
+.nav-link:active,
+a.list-row:active,
+.delivery-list-row:active,
+.agent-access summary:active,
+.attachment-trigger:active,
+.select-option:active,
+.text-link:active,
+.back:active,
+.login-guide:active {
+  transition-duration: 0s;
+}
+button:active:not(:disabled),
+.button:active {
+  background: #ffffff36;
+}
+button.secondary:active:not(:disabled),
+.button.secondary:active {
+  background: #ffffff1c;
+}
+button.danger:active:not(:disabled) {
+  background: #f9617d24;
+}
+.nav-link:active,
+button.nav-link:active:not(:disabled),
+.sidebar nav .nav-link:active {
+  background: #ffffff12;
+  color: #fff;
+}
+.sidebar nav .nav-link.active:active {
+  background: #ffffff24;
+}
+a.list-row:active,
+.delivery-list-row:active {
+  background: #ffffff0c;
+}
+.agent-access summary:active {
+  background: #ffffff0c;
+  color: #fff;
+}
+.attachment-trigger:active {
+  background: #ffffff1c;
+}
+button.icon-button:active:not(:disabled) {
+  background: #ffffff14;
+  color: var(--ink);
+}
+button.done-toggle:active:not(:disabled) {
+  background: #ffffff24;
+  color: #ffffff70;
+}
+button.done-toggle[aria-checked="true"]:active:not(:disabled) {
+  background: var(--accent);
+  color: #1b1422;
+}
+button.select-trigger:active:not(:disabled) {
+  background: #2d2935;
+}
+.select-option:active {
+  background: #ffffff1c;
+}
+.text-link:active,
+.back:active,
+.login-guide:active {
+  opacity: 0.65;
+}
+/* iOS Safari zooms into any focused field whose text is under 16px. On touch
+   screens, fields (and the dropdowns beside them) use 16px so focusing never
+   zooms; pinch zoom still works. Desktop sizes are unchanged. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  button.select-trigger,
+  .select-option {
+    font-size: 16px;
+  }
+  .password-input {
+    --password-text-size: 16px;
+  }
+}
+.password-field .password-input > input[type="password"]:not(:placeholder-shown) {
+  font-size: 24px;
+}
+
+/* Reminder repeat and before-due steps (form and row summary). */
+/* Seven equal chips: one row at every width. */
+.weekday-chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 420px;
+}
+.weekday-chips button {
+  min-width: 0;
+  padding-inline: 0;
+}
+.weekday-chips button[aria-pressed="true"] {
+  background: #ffffff2e;
+  color: #fff;
+}
+/* Optional rule parts ("Ring at a different time", "Repeat during the day",
+   "Ends"): a checkbox line, then rows of fields starting under the label text
+   (16px box + 9px gap). Each row is a fixed word column ("At", "Every",
+   "Until", "On") and a field column that wraps within itself, so fields share
+   one left edge at every width. */
+.rule-option {
+  display: grid;
+  gap: 8px;
+}
+.rule-option > label.due-toggle {
+  min-height: 36px;
+}
+.rule-option > .rule-row {
+  margin-left: 25px;
+}
+.rule-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+}
+/* The word sits on the centre of the first line of 44px fields, also when they wrap. */
+.rule-word {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 44px;
+}
+.rule-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+input.rule-number {
+  width: 64px;
+  min-height: 44px;
+  padding: 10px 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rule-unit {
+  width: 120px;
+}
+.rule-unit button.select-trigger {
+  min-height: 44px;
+  padding-block: 11px;
+}
+/* Date and time boxes, sized like the When field's but narrower. */
+.date-boxes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.date-boxes input {
+  width: 56px;
+  min-height: 44px;
+  padding: 10px 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.date-boxes input.year {
+  width: 76px;
+}
+.rule-problem {
+  margin: 0;
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+/* A step reads as two aligned lines at every width: "From [2][hours] before"
+   / "every [20][min]", with × centred on the right of both lines. */
+.stage-row {
+  display: grid;
+  grid-template-columns: 40px 64px 112px minmax(0, 1fr) 32px;
+  grid-template-areas: "w1 n1 u1 t1 x" "w2 n2 u2 . x";
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.stage-row + .stage-row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.stage-row > .w1 {
+  grid-area: w1;
+}
+.stage-row > .n1 {
+  grid-area: n1;
+}
+.stage-row > .u1 {
+  grid-area: u1;
+}
+.stage-row > .t1 {
+  grid-area: t1;
+}
+.stage-row > .w2 {
+  grid-area: w2;
+}
+.stage-row > .n2 {
+  grid-area: n2;
+}
+.stage-row > .u2 {
+  grid-area: u2;
+}
+.stage-row > .x {
+  grid-area: x;
+  margin: 0;
+}
+.stage-row > input {
+  width: 100%;
+  text-align: center;
+}
+.add-stage {
+  justify-self: start;
+}
+/* The icon sits on the centre of the first line when the rule wraps. */
+.row-rules {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+.row-rules svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}

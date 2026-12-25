@@ -1,0 +1,12 @@
+node_modules
+.next
+*.tsbuildinfo
+.env*
+!.env.example
+.claude
+.local
+.private-docs
+AGENTS.local.md
+supabase/.temp
+supabase/.branches
+.DS_Store
