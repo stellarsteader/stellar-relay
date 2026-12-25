@@ -10,6 +10,7 @@ import { matchEndpoint } from "@/lib/api/endpoints";
 import { networkKey } from "@/lib/network";
 import { sharedCredential, type Share } from "@/lib/deliveries";
 import {
+  admit,
   ApiError,
   authenticate,
   countRequest,
@@ -33,6 +34,7 @@ async function resolveCaller(
   endpoint: Endpoint,
   parts: string[],
   admin: Admin | null,
+  ownBudget: boolean,
 ): Promise<Caller> {
   if (endpoint.auth !== "public" && configurationStatus() !== "present")
     throw new ApiError(
@@ -43,6 +45,7 @@ async function resolveCaller(
   const signedIn = async () => {
     const actor = await authenticate(request, {
       allowDeleting: endpoint.whileDeleting,
+      ownBudget,
       ownLimit: endpoint.perMinute
         ? { name: endpoint.id, perMinute: endpoint.perMinute }
         : undefined,
@@ -170,9 +173,10 @@ async function handler(request: NextRequest, context: { params: Promise<{ path: 
 async function handle(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const requestId = randomUUID();
   const head = request.method === "HEAD";
-  let admitted = false;
+  let admitted = false,
+    entry: ReturnType<typeof admit> | undefined;
   try {
-    memoryRate(`ingress:${networkKey(request)}`, 300, 60);
+    entry = admit(request);
     const parts = (await context.params).path;
     const admin = parts[0] === "admin" ? await adminCaller(request) : null;
     const { endpoint, allowed, params } = matchEndpoint(`/api/${parts.join("/")}`, request.method, [
@@ -187,7 +191,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
           requestId,
         ),
       };
-    const caller = await resolveCaller(request, endpoint, parts, admin);
+    const caller = await resolveCaller(request, endpoint, parts, admin, entry.ownBudget);
     admitted = Boolean(caller.actor || caller.share);
     const response = await run(request, endpoint, caller, params);
     return {
@@ -207,6 +211,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
         head,
       ),
     };
+  } finally {
+    entry?.settle();
   }
 }
 export {

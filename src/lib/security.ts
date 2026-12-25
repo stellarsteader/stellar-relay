@@ -1,12 +1,14 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { config, db } from "./config";
 import { ApiError } from "./api/errors";
 import { networkKey } from "./network";
 export { ApiError } from "./api/errors";
 
 export const COOKIE = "relay_session";
+const SESSION_TOKEN = /^rlo_[A-Za-z0-9_-]{43}$/;
 export type Actor = {
   kind: "owner" | "agent";
   id: string;
@@ -146,6 +148,65 @@ export function memoryRate(key: string, limit = 120, window = 60, countRequest =
   rateBuckets.set(mapKey, { windowStart: currentWindow, count: count + 1, prevCount, windowMs });
 }
 
+/** Counts a request if the limit has room for it, and says whether it had. */
+function hasRoom(key: string, limit: number) {
+  try {
+    memoryRate(key, limit);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const NETWORK_LIMIT = 300,
+  UNPROVEN_LIMIT = 30;
+/** Hashes of the session cookies whose last lookup by this server instance found a signed-in owner. */
+const provenSessions = new Set<string>();
+
+/**
+ * Counts a request against its network before anything else is done for it.
+ * Owners' browser sessions have a budget of their own there, so that agents on
+ * the owner's network cannot keep the owner from revoking them. Any cookie can
+ * look like a session, so one not seen signed in yet takes one of a few places,
+ * and gets it back only if it turns out to be. With no place left it counts
+ * like everyone else, and so does, afterwards, each cookie that was not one.
+ */
+export function admit(request: NextRequest) {
+  const network = networkKey(request);
+  const everyone = `ingress:${network}`,
+    unproven = `ingress-unproven:${network}`;
+  const cookie = request.cookies.get(COOKIE)?.value;
+  // With an Authorization header the cookie is not looked at.
+  const session =
+    cookie && SESSION_TOKEN.test(cookie) && !request.headers.has("authorization")
+      ? hash(cookie)
+      : null;
+  const proven = session !== null && provenSessions.has(session);
+  if (session === null || !(proven || hasRoom(unproven, UNPROVEN_LIMIT))) {
+    memoryRate(everyone, NETWORK_LIMIT);
+    return { ownBudget: false, settle() {} };
+  }
+  memoryRate(`ingress-session:${network}`, NETWORK_LIMIT);
+  return {
+    ownBudget: true,
+    /** Call it once the request has been answered. */
+    settle() {
+      if (!provenSessions.has(session)) hasRoom(everyone, NETWORK_LIMIT);
+      else if (!proven) {
+        const bucket = rateBuckets.get(`${unproven}:${UNPROVEN_LIMIT}:60`);
+        if (bucket?.count) bucket.count--;
+      }
+    },
+  };
+}
+function remember(session: string, signedIn: boolean) {
+  provenSessions.delete(session);
+  if (!signedIn) return;
+  if (provenSessions.size >= MAX_RATE_ENTRIES)
+    provenSessions.delete(provenSessions.values().next().value!);
+  provenSessions.add(session);
+}
+
 /** A hash nobody can compute without the server's secret. */
 function keyedHash(value: string) {
   return createHmac("sha256", process.env.RATE_LIMIT_SECRET || config().key)
@@ -247,13 +308,15 @@ export async function ownerFromSession(
   value: string,
   allowDeleting: boolean,
 ): Promise<Actor | null> {
-  if (!/^rlo_[A-Za-z0-9_-]{43}$/.test(value)) return null;
+  if (!SESSION_TOKEN.test(value)) return null;
+  const session = hash(value);
   const data = checked(
     await db().rpc("resolve_owner_session", {
-      p_hash: hash(value),
+      p_hash: session,
       p_allow_deleting: allowDeleting,
     }),
   );
+  remember(session, Boolean(data?.[0]));
   if (!data?.[0]) return null;
   return {
     kind: "owner",
@@ -297,10 +360,16 @@ export async function authenticate(
   {
     allowDeleting = false,
     ownLimit,
-  }: { allowDeleting?: boolean; ownLimit?: { name: string; perMinute: number } } = {},
+    ownBudget = false,
+  }: {
+    allowDeleting?: boolean;
+    ownLimit?: { name: string; perMinute: number };
+    /** From admit: other callers' failures do not count against this request. */
+    ownBudget?: boolean;
+  } = {},
 ): Promise<Actor> {
   const authFail = `authfail:${networkKey(request)}`;
-  memoryRate(authFail, 60, 60, false);
+  if (!ownBudget) memoryRate(authFail, 60, 60, false);
   const auth = request.headers.get("authorization");
   let actor: Actor | null = null;
   if (auth !== null) {

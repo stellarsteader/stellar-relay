@@ -59,7 +59,7 @@ Responses to calls whose credential was accepted also carry `Server-Timing`, e.g
 | Files | 50,000,000 bytes each, in chunks of 3,000,000 bytes; 10 per delivery, to-do or memo |
 | List `limit` | Deliveries, agents and shares: default 25, maximum 100. To-dos, reminders and memos: default 100, maximum 200 |
 
-Limits per network apply as well, so callers behind one IPv4 address or IPv6 /64 share them. A 429 always carries `Retry-After`, in seconds: wait that long, then repeat the request.
+Limits per network apply as well: 300 requests a minute, and 60 with an invalid credential. Callers behind one IPv4 address or IPv6 /64 share them, except that signed-in browser sessions have 300 requests a minute of their own there, so agents cannot use up the owner's. A 429 always carries `Retry-After`, in seconds: wait that long, then repeat the request.
 
 ## Agent API
 

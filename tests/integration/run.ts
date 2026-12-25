@@ -11,6 +11,7 @@ for (const name of [
   "time-zone",
   "security",
   "limits",
+  "network",
   "concurrency",
   "signup",
   "admin",

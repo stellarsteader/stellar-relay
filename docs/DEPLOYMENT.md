@@ -92,12 +92,14 @@ Relay limits requests per credential and per network itself. A Vercel Firewall r
 
 1. In the Vercel Dashboard, open the project and go to **Firewall → Configure → Add New… → Rule**.
 2. Name it `relay-api-rate-limit`. Under **If**, choose **Request Path → Starts With → `/api/`**.
-3. Under **Then**, choose **Rate Limit → Fixed Window** with a window of 60 seconds, a limit of 300 requests, **IP Address** as the key and **Default (429)** as the response.
+3. Under **Then**, choose **Rate Limit → Fixed Window** with a window of 60 seconds, a limit of 600 requests, **IP Address** as the key and **Default (429)** as the response.
 4. Save, review and publish the rule.
+
+600 is what Relay itself lets through from one network: 300 requests for everyone and 300 for signed-in browser sessions. The rule cannot tell the two apart, so past it the owner's browser is refused together with agents on the same address.
 
 ## Client addresses behind a proxy
 
-Relay applies its per-network limits to the client's address: an IPv4 address, or the /64 of an IPv6 address.
+Relay applies its per-network limits to the client's address: an IPv4 address, or the /64 of an IPv6 address. Signed-in browser sessions are counted apart from everyone else on their network, so that agents there cannot keep the owner from revoking them. The counts are kept in the memory of each server instance.
 
 - **On Vercel** (`VERCEL=1`) it reads the first entry of `X-Vercel-Forwarded-For`, then `X-Real-IP`, and never `X-Forwarded-For`. Vercel sets `VERCEL=1` only while the project exposes its system environment variables, so keep that setting on.
 - **Elsewhere**, set `TRUST_PROXY=1` to make Relay read `X-Real-IP` first, then the last entry of `X-Forwarded-For`. Set it only behind exactly one proxy that overwrites or removes any `X-Real-IP` the client sent; otherwise clients can choose their own network.
@@ -105,6 +107,7 @@ Relay applies its per-network limits to the client's address: an IPv4 address, o
 
 ## Known limits
 
+- While others on the owner's network use up its 300 requests a minute, the owner cannot sign in from there, only go on in a browser that is signed in. If they also send made-up session cookies, a server instance that has not seen the owner's session yet can refuse it, until they stop.
 - **Revoke access** (`/api/owner/account/revoke-all`) leaves the list of networks the owner signed in from, since the password stays the same. Changing or resetting the password clears it.
 - A person who knows an account's email address and can send requests from many networks can still exhaust the sign-in limit for that email for up to 15 minutes at a time. The owner is then refused only from networks they have not signed in from in the last 90 days, or since the password last changed. Existing browser sessions and agent tokens keep working.
 - Running `npm start` behind an HTTPS reverse proxy: HTTP clients that ask for a page address (`/`, `/login`, `/todos` …) get a 500, because the server's own rewrite to the guide is retried over HTTPS against its plain HTTP port. `/agent.md`, `/llms.txt` and everything under `/api/` are unaffected. Vercel is not affected.

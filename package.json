@@ -37,6 +37,7 @@
     "test:integration:contract": "tsx tests/integration/contract.ts",
     "test:integration:security": "tsx tests/integration/security.ts",
     "test:integration:limits": "tsx tests/integration/limits.ts",
+    "test:integration:network": "tsx tests/integration/network.ts",
     "test:integration:concurrency": "tsx tests/integration/concurrency.ts",
     "test:integration:signup": "tsx tests/integration/signup.ts",
     "test:integration:admin": "tsx tests/integration/admin.ts",

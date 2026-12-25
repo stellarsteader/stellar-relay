@@ -110,6 +110,7 @@ npm run test:integration
 | `security` | Sign-in limits, share links after token revocation, the sharing switch, upload cleanup and quota, file names |
 | `limits` | Known networks; note, token and request limits |
 | `concurrency` | Simultaneous edits, reorders, deletions and attachments never deadlock |
+| `network` | Limits per network, and the owner's browser session staying usable beside runaway agents |
 | `signup` | The sign-up bot check, the hourly ceiling and closed sign-up |
 | `admin` | The admin area is invisible to everyone else; password step-up; audit log |
 | `pages` | Every page's content security policy |
